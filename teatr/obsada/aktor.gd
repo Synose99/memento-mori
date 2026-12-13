@@ -1,5 +1,5 @@
 extends Node2D
-## F01 II • warstwa aktora. Czas bezwzględny, 48 próbek/s.
+## F01 II (szyk i reakcje) / IV (rytuały). Czas bezwzględny, 48 próbek/s.
 ## Wierzchołki i kości w pikselach oryginalnego obrazu, projekcja ortograficzna.
 const PUNKTY := ["dlon", "druga", "oko", "glowa", "piers", "brzuch", "stopa", "tyl", "rekwizyt"]
 const UKLAD := [
@@ -25,20 +25,30 @@ var _wagi := PackedFloat32Array()
 var _kosci := PackedInt32Array()
 var _pozycje := PackedVector2Array()
 var _liczba: int = 0
+var rytual := false
+var _osie_skory := PackedVector3Array()
+var _sciezka := ""
+var _klip := PackedFloat32Array()
+var _ostatnia := -1.0
+var _sila := -1.0
+var _rola := -1
 
 var _web: JavaScriptObject
 
-func ustaw(id: int, wysokosc: float) -> void:
+func ustaw(id: int, wysokosc: float, wersja_iv := false) -> void:
 	var nowy := clampi(id, 1, 8)
 	var u: Array = UKLAD[nowy - 1]
 	_zero = Vector2(u[2], u[1])
 	_skala = maxf(wysokosc, 1.0) / float(u[1] - u[0])
-	if nowy != _id:
+	if nowy != _id or wersja_iv != rytual:
 		_id = nowy
+		rytual = wersja_iv
+		_ostatnia = -1.0
+		_web = null
 		_png = load("res://teatr/obrazy/F01-%03d.png" % _id) as Texture2D
 		_siatka = null
 		_wczytaj()
-		if OS.has_feature("web") and _liczba_wag==8:
+		if not rytual and OS.has_feature("web") and _liczba_wag==8:
 			_web = JavaScriptBridge.get_interface("MMTeatrMost")
 			if _web != null:
 				var plik := FileAccess.get_file_as_bytes("res://teatr/obsada/f01_%02d.bin" % _id)
@@ -47,7 +57,8 @@ func ustaw(id: int, wysokosc: float) -> void:
 	queue_redraw()
 
 func _wczytaj() -> void:
-	var plik := FileAccess.open("res://teatr/obsada/f01_%02d.bin" % _id, FileAccess.READ)
+	var katalog := "rytual" if rytual else "obsada"
+	var plik := FileAccess.open("res://teatr/%s/f01_%02d.bin" % [katalog, _id], FileAccess.READ)
 	if plik == null:
 		return
 	var n := plik.get_32()
@@ -74,6 +85,16 @@ func _wczytaj() -> void:
 		_liczba_wag = 8
 		_kosci = plik.get_buffer(ile * 32).to_int32_array()
 		_wagi = plik.get_buffer(ile * 32).to_float32_array()
+	# IV zachowuje prefiks II, a za nim ma UV warstw ramienia i tkaniny
+	# oraz osobne punkty wiązania malatury dla każdego wpływu kości.
+	var dodatkowe := PackedFloat32Array()
+	_osie_skory.clear()
+	if rytual:
+		dodatkowe = plik.get_buffer(ile * 16).to_float32_array()
+		var osie := plik.get_buffer(ile * 96).to_float32_array()
+		_osie_skory.resize(ile * 8)
+		for i in range(ile * 8):
+			_osie_skory[i] = Vector3(osie[3*i], osie[3*i+1], osie[3*i+2])
 	plik.close()
 	_pozycje = _spoczynek.duplicate()
 	var uv := PackedVector2Array()
@@ -82,12 +103,57 @@ func _wczytaj() -> void:
 		uv[i] = _spoczynek[i] / Vector2(1024.0, 1536.0)
 	var strumien: Array = []
 	strumien.resize(Mesh.ARRAY_MAX)
+	if rytual:
+		var barwy := PackedColorArray()
+		barwy.resize(ile)
+		for i in range(ile):
+			var j := 4 * i
+			uv[i] = Vector2(dodatkowe[j], dodatkowe[j+1]) / Vector2(1024, 1536)
+			var k := dodatkowe[j+2]
+			barwy[i] = Color(k, k, k, dodatkowe[j+3])
+		strumien[Mesh.ARRAY_COLOR] = barwy
 	strumien[Mesh.ARRAY_VERTEX] = _spoczynek
 	strumien[Mesh.ARRAY_TEX_UV] = uv
 	strumien[Mesh.ARRAY_INDEX] = indeks
 	_siatka = ArrayMesh.new()
 	_siatka.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, strumien, [], {}, Mesh.ARRAY_FLAG_USE_DYNAMIC_UPDATE | Mesh.ARRAY_FLAG_USE_2D_VERTICES)
 	_siatka.custom_aabb = AABB(Vector3(-900, -900, -1), Vector3(2900, 3300, 2))
+
+## Dwa przebiegi po 289 próbek dla 96 kości. Nie przesuwamy znaczników
+## dłoni w zależności od oceny. Zmienia się tylko wyhamowanie po kontakcie.
+func poza(czar: Dictionary, f: float, rzuca: bool, moc: float) -> void:
+	var plik := "res://teatr/rytual/ruch_%02d_%d.bin" % [czar.kto, czar.nr]
+	if _sciezka != plik:
+		_sciezka = plik
+		_klip = FileAccess.get_file_as_bytes(plik).to_float32_array()
+		_ostatnia = -1.0
+	var rola := 0 if rzuca else 1
+	var czas := clampf(f, 0.0, 288.0)
+	var sila := clampf(moc, 0.0, 1.0)
+	if czas == _ostatnia and sila == _sila and rola == _rola:
+		return
+	_ostatnia = czas
+	_sila = sila
+	_rola = rola
+	var skok := _liczba * 8
+	var klatka := mini(287, floori(czas))
+	var baza := (rola * 289 + klatka) * skok
+	var czas_t: Array = czar.t
+	var poczatek := float(czas_t[3 if rzuca else 4])
+	var dawka := 0.16 if rzuca else 0.30 * lerpf(0.38, 1.0, smoothstep(czas_t[6], czas_t[6] + 13.0, czas))
+	var wplyw := 1.0 - (1.0 - sila) * smoothstep(poczatek, poczatek + 13.0, czas) * dawka
+	var v := PackedFloat32Array()
+	v.resize(skok)
+	for i in range(skok):
+		v[i] = lerpf(_klip[baza+i], _klip[baza+i+skok], czas - klatka)
+	if wplyw < 1.0:
+		# Miednica, stopy, kolana i rąbek pozostają w pełnym kroku.
+		for b in range(1, 84):
+			if (b >= 15 and b <= 22) or b in [36, 37]:
+				continue
+			for i in range(8):
+				v[b*8+i] = lerpf(v[i], v[b*8+i], wplyw)
+	naloz(v)
 
 func naloz(v: PackedFloat32Array) -> void:
 	if _siatka == null or v.size() != _liczba*8:
@@ -115,10 +181,10 @@ func naloz(v: PackedFloat32Array) -> void:
 		var p := _model[i]
 		var a := i * _liczba_wag
 		var do_wagi := a + _liczba_wag
-		var q := (macierze[_kosci[a]] * p) * _wagi[a]
+		var q := (macierze[_kosci[a]] * (_osie_skory[a] if rytual else p)) * _wagi[a]
 		a += 1
 		while a < do_wagi and _wagi[a] > 0.0:
-			q += (macierze[_kosci[a]] * p) * _wagi[a]
+			q += (macierze[_kosci[a]] * (_osie_skory[a] if rytual else p)) * _wagi[a]
 			a += 1
 		_pozycje[i] = Vector2(q.x, q.y)
 	if not _kotwice.is_empty():

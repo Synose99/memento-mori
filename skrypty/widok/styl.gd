@@ -6,6 +6,7 @@ extends RefCounted
 ## statycznych, żeby każdy element HUD wyglądał tak samo.
 
 # --- paleta (oprawa 01 „Straż nad potokiem”)
+const KadryF01 = preload("res://skrypty/widok/kadry_f01.gd")
 const ZLOTO := Color("#e6bb7c")
 const MOSIADZ := Color("#ad8653")
 const ZLOTO_CIEMNE := Color("#8a6d37")
@@ -26,10 +27,10 @@ const NAZWY_OCEN := {"perfect": "Perfect", "good": "Good", "bad": "Bad", "miss":
 
 ## Ikony czarów: pole w atlasie dla czaru nr 1–5 każdego bohatera.
 const OBRAZY_CZAROW := {1: ["szeptucha.0", "szeptucha.2", "szeptucha.5", "szeptucha.3", "szeptucha.4"],
-	2: ["guslarz.0", "wzorzec.2", "guslarz.2", "guslarz.0", "guslarz.4"],
+	2: ["guslarz.1", "guslarz.2", "guslarz.0", "guslarz.3", "guslarz.4"],
 	3: ["bartnik.0", "bartnik.1", "bartnik.2", "bartnik.3", "bartnik.4"],
 	4: ["strazniczka.0", "strazniczka.2", "strazniczka.1", "strazniczka.4", "strazniczka.3"]}
-const OBRAZY_OBRON := {"unik": "atrybuty.3", "obrona_1": "szeptucha.1", "obrona_2": "guslarz.3",
+const OBRAZY_OBRON := {"unik": "atrybuty.3", "obrona_1": "szeptucha.1", "obrona_2": "guslarz.5",
 	"obrona_3": "bartnik.5", "obrona_4": "strazniczka.5"}
 ## Obręcz (kregi.N) przy czarze obronnym bohatera i przy uniku.
 const OBRECZE_OBRON := {"unik": 2, "obrona_1": 1, "obrona_2": 5, "obrona_3": 0, "obrona_4": 3}
@@ -43,6 +44,8 @@ const STATY_BELKI := ["moc", "pancerz", "kryt", "unik", "skupienie", "szybkosc",
 
 ## Ścieżki ikon liniowych z pokoju walki (oprawa.js).
 const SCIEZKI := {
+	"on": "M12 2l10 10-10 10L2 12Z M8 12l3 3 5-6",
+	"off": "M12 2l10 10-10 10L2 12Z",
 	"debug": "M4 5h16M8 3v4m-4 5h16m-5-2v4M4 19h16m-10-2v4",
 	"help": "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 4 3q-1 .6-1 2m0 3v.4",
 	"log": "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14M5 8l4 1M5 12l4 1M15 9l4-1m-4 5 4-1",
@@ -65,7 +68,6 @@ static var _sans: Font
 static var _sans_b: Font
 static var _kapitaliki: Font
 static var _atlasy := {}
-static var _portrety := {}
 static var _svg := {}
 static var _panele := {}
 
@@ -121,7 +123,7 @@ static func motyw() -> Theme:
 	t.set_stylebox("hover", "Button", przycisk_tlo(false, true))
 	t.set_stylebox("pressed", "Button", przycisk_tlo(true, true))
 	t.set_stylebox("disabled", "Button", przycisk_tlo(false, false, true))
-	t.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	t.set_stylebox("focus", "Button", ramka(Color.TRANSPARENT, Color(ZLOTO, .8), 1, 4))
 	t.set_stylebox("panel", "PanelContainer", panel())
 	t.set_stylebox("panel", "TooltipPanel", panel())
 	t.set_color("font_color", "TooltipLabel", Color("#eddfc7"))
@@ -155,6 +157,9 @@ static func motyw() -> Theme:
 	t.set_color("font_color", "CheckBox", Color("#d0c3ab"))
 	t.set_color("font_hover_color", "CheckBox", Color("#ffdc95"))
 	t.set_color("font_pressed_color", "CheckBox", Color("#f3e7c9"))
+	t.set_icon("unchecked", "CheckBox", svg("off", BRZEG, 23))
+	t.set_icon("checked", "CheckBox", svg("on", SZALWIA, 23))
+	t.set_constant("h_separation", "CheckBox", 9)
 	for s in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
 		t.set_stylebox(s, "CheckBox", StyleBoxEmpty.new())
 	t.set_font("font", "SpinBox", sans())
@@ -348,20 +353,9 @@ static func _rasteryzuj(tresc: String, skala: float) -> Texture2D:
 		return null
 	return ImageTexture.create_from_image(img)
 
-## Portret: kwadrat wokół głowy z malowanego arkusza postaci.
-static func portret(id: int) -> Texture2D:
-	if _portrety.has(id):
-		return _portrety[id]
-	var tex: Texture2D = load("res://teatr/obrazy/F01-%03d.png" % id)
-	var Aktor = load("res://teatr/obsada/aktor.gd")
-	var u: Array = Aktor.UKLAD[id - 1]
-	var glowa := Vector2(u[9], u[10])
-	var bok := 300.0 if id <= 4 else 360.0
-	var a := AtlasTexture.new()
-	a.atlas = tex
-	a.region = Rect2(clampf(glowa.x - bok * 0.5, 0, tex.get_width() - bok), clampf(glowa.y - bok * 0.45, 0, tex.get_height() - bok), bok, bok)
-	_portrety[id] = a
-	return a
+## F01 • kadr portretu dobierany do rozmiaru i maski ramki.
+static func portret(id: int, rozmiar: int = 104, ksztalt: String = "kwadrat") -> Texture2D:
+	return KadryF01.portret(id, rozmiar, ksztalt)
 
 static func kolor_postaci(id: int) -> Color:
 	return Color(Katalog.postac(id).kolor)
@@ -507,7 +501,7 @@ static func tytul(ci: CanvasItem, srodek: Vector2, t: String, rozmiar := 30, kol
 	var gs := g.get_size()
 	var y := srodek.y - gs.y * 0.5
 	ci.draw_texture(g, Vector2(srodek.x - tw * 0.5 - 12 - gs.x, y))
-	ci.draw_texture_rect(g, Rect2(srodek.x + tw * 0.5 + 12 + gs.x, y, -gs.x, gs.y), false)
+	ci.draw_texture_rect(g, Rect2(srodek.x + tw * 0.5 + 12, y, -gs.x, gs.y), false)
 
 ## Znak z atlasu w miękko gasnącym kole (maska radialna jak w belce).
 static func rysuj_znak(ci: CanvasItem, srodek: Vector2, promien: float, obraz: Texture2D, jasnosc := Color.WHITE) -> void:

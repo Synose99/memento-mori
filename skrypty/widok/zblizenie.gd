@@ -3,6 +3,7 @@ extends Node2D
 ## z teatru, znaki QTE przy dłoni i liczby trafień.
 
 const Obraz = preload("res://teatr/obraz.gd")
+const TuszF01 = preload("res://skrypty/widok/tusz_f01.gd")
 
 ## Przesunięcia znaków QTE względem dłoni rzucającego (z areny przeglądarkowej).
 const UKLADY := [
@@ -19,6 +20,7 @@ const ZNAKI := {"press": "Naciśnij", "hold": "Trzymaj", "release": "Puść"}
 var tlo := Sprite2D.new()
 var obraz
 var znaki := Znaki.new()
+var malatura := preload("res://teatr/warianty.gd").new()
 var liczby := Node2D.new()
 var pokoj := 1
 var akcja: Dictionary
@@ -56,10 +58,10 @@ func przygotuj(a: Dictionary, r: Rytm, numer_pokoju: int, lekko: bool) -> void:
 	reakcje = ["none", "none", "none"]
 	obraz.jakosc(lekko)
 	_ustaw_obraz(0.0, 1.0, 0.0)
-	var wariant: Dictionary = a.get("wariant", {})
-	if wariant.has("pigment"):
-		obraz.pigment = wariant.pigment
-		obraz._otoczenie(pokoj)
+	for plotno: SubViewport in obraz.plotna:
+		plotno.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	TuszF01.aktor(obraz.lewy)
+	TuszF01.aktor(obraz.prawy)
 	for c in liczby.get_children():
 		c.queue_free()
 	znaki.zacznij(a, r)
@@ -79,6 +81,7 @@ func _ustaw_obraz(f: float, moc: float, czas: float) -> void:
 	var skala := float(akcja.get("wariant", {}).get("skala", 1.0))
 	obraz.ustaw(bohater_id, potwor_id, kto.id, int(akcja.nr), f, clampf(moc * skala, 0.0, 1.25), czas, pokoj,
 		_tryb(), reakcje, oceny_kontaktow, bohater.zyje(), potwor.zyje())
+	malatura.pokaz_akcje(obraz, get_parent().get("bitwa"), akcja, _tryb(), f, oceny_kontaktow)
 	_punkty = obraz.punkty()
 
 ## Klatka widoku. f: klatka animacji, ms: zegar QTE.
@@ -105,7 +108,7 @@ func trafienie(i: int, w: Dictionary) -> void:
 	var cel_str := "foe" if atak else "hero"
 	var rzuc_str := "hero" if atak else "foe"
 	var znak := 1.0 if atak else -1.0
-	var p := punkt(cel_str, "piers") + Vector2(znak * (113 + i * 40), -39 + i * 30)
+	var p := punkt(cel_str, "piers") + Vector2(znak * (102 + i * 26), -105 + i * 49)
 	var s := punkt(rzuc_str, "piers")
 	if w.uwaga != "":
 		_liczba(p + Vector2(0, -40), w.uwaga, Color("#cfe6ff"), 26)
@@ -120,15 +123,16 @@ func trafienie(i: int, w: Dictionary) -> void:
 	if w.leczenie > 0:
 		_liczba(s + Vector2(-znak * 125, -32), "+%d" % roundi(w.leczenie), Color("#8fe39b"), 30)
 	if w.rozprysk > 0:
-		_liczba(p + Vector2(znak * 120, 80), "rozprysk −%d" % roundi(w.rozprysk), Color("#ffa070"), 20)
+		_liczba(p + Vector2(znak * 62, 80), "Rozprysk −%d" % roundi(w.rozprysk), Color("#ffa070"), 20)
 
 func _liczba(p: Vector2, tekst: String, kolor: Color, rozmiar: int) -> void:
 	var l := Styl.napis(tekst, rozmiar, kolor, true)
 	l.add_theme_constant_override("outline_size", 7)
-	l.position = p - Vector2(60, 20)
-	l.size = Vector2(120, 40)
+	var szer := maxf(120, Styl.szerokosc(tekst, rozmiar, Styl.czcionka(true)) + 12)
+	l.position = Vector2(clampf(p.x-szer*.5, 80,1520-szer),clampf(p.y-20, 117, 666))
+	l.size = Vector2(szer, 40)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.pivot_offset = Vector2(60, 20)
+	l.pivot_offset = Vector2(szer*.5, 20)
 	l.scale = Vector2(0.6, 0.6)
 	liczby.add_child(l)
 	var tw := l.create_tween()

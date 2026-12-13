@@ -4,8 +4,16 @@ extends RefCounted
 
 const POKOJE := 10
 const AUGMENT_PO := [1, 3, 5, 7, 9]   ## wybór augmentu po wygranej w tych pokojach
-const NAZWY_POKOI := ["Brama dawnej osady", "Spalona brzezina", "Bród umarłych", "Kurhan bez imienia",
-	"Młyn nad topielą", "Pole makowe", "Pogorzelisko", "Zarośnięta kaplica", "Krawędź otchłani", "Serce popiołu"]
+const NAZWY_POKOI := ["Skraj podmokłego boru",
+	"Brzezina przysiąg",
+	"Brama dawnej osady",
+	"Pogorzelisko",
+	"Pod osmaloną kładką",
+	"Granica ognia",
+	"Pusta chata",
+	"Rozdarty kurhan",
+	"Krawędź otchłani",
+	"Czarne słońce"]
 
 var druzyna: Array[Jednostka] = []
 var pokoj := 1
@@ -75,8 +83,22 @@ func czas_na_augment() -> bool:
 	return pokoj in AUGMENT_PO and not Katalog.augmenty.is_empty()
 
 func nastepny_pokoj() -> bool:
+	if pokoj >= POKOJE:
+		return false
 	pokoj += 1
-	return pokoj <= POKOJE
+	return true
+
+## Właściciel trzyma efekty, a efekty właściciela. Przy definitywnym
+## opuszczeniu wyprawy rozłącz cykle, również w porzuconej próbie F2.
+func zamknij() -> void:
+	var lista: Array[Jednostka] = bitwa.wszyscy() if bitwa else druzyna
+	for j in lista:
+		for e in j.efekty():
+			e.wlasciciel = null
+		j.rany.clear()
+		j.augmenty.clear()
+		j.przedmioty.clear()
+	bitwa = null
 
 # ------------------------------------------------------------- augmenty
 

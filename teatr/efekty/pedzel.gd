@@ -60,12 +60,19 @@ func przygotuj(wpis: Dictionary, linie: Array, source: Vector2, dest: Vector2, b
 		for j in range(5):
 			_przygotuj_pigment(j)
 	_grunt()
+	if ResourceLoader.exists("res://teatr/wlosie.gdshader"):
+		var faktura:=ShaderMaterial.new()
+		faktura.shader=load("res://teatr/wlosie.gdshader")
+		material=faktura
+	if not _odbitka:ustaw_wariant(wpis.get("wariant",{}))
+	texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 
 func czas(klatka: float, sila: float, a: Dictionary, b: Dictionary) -> void:
 	f = klatka
 	moc = sila
 	_a = a
 	_b = b
+	_echo_rytu()
 	queue_redraw()
 
 func A(nazwa: String) -> Vector2:
@@ -98,14 +105,14 @@ func tor(i: int,q: float,start: Vector2,koniec: Vector2) -> Vector2:
 	return start.lerp(koniec,lerpf(aa[0],bb[0],k))+Vector2(d*side*0.18,lerpf(aa[1],bb[1],k)-side*0.22)*proportion
 
 func _przygotuj_pigment(j: int) -> void:
-	var size_px:=128 if j==0 else 96
+	var size_px:=256 if j==0 else (96 if j==1 else 224)
 	var data:=Image.create(size_px,size_px,false,Image.FORMAT_RGBA8)
 	for y in range(size_px):
 		var v: float=(y+0.5)*2.0/size_px-1.0
 		for x in range(size_px):
 			var q: float=(x+0.5)*2.0/size_px-1.0
-			var bristle:=v*66.0+1.6*sin(q*2.7+j)+0.4*sin(q*14+v*7)
-			var hue:=r(int(bristle*1.1)+590*j)
+			var bristle:=v*(81.+6.*j)+1.9*sin(q*2.7+j)+.48*sin(q*11+v*7)+v*q*q*4.8
+			var hue:=r(floori(bristle)+590*j)*.6+r(floori(bristle*.23)+49*j)*.4
 			var stain:=r(x+57*y+300*j)
 			var a: float
 			if j==0:
@@ -116,7 +123,7 @@ func _przygotuj_pigment(j: int) -> void:
 				var flow:=v+0.055*sin(q*3.1+j*2)+0.023*sin(bristle)
 				var edge:=1.0-pow(absf(q),1.85+0.18*j)-flow*flow
 				a=clampf((edge+0.3*(hue-0.64)+0.1*(stain-0.6))*5.0,0,1)*(0.59+0.3*hue+0.11*stain)
-			var l:=1.0 if j<2 else 0.76+hue*0.16+stain*0.08
+			var l:=1.0 if j<2 else 0.746+hue*0.222+stain*0.032
 			data.set_pixel(x,y,Color(l,l,l,a))
 	data.generate_mipmaps()
 	_tusze[j]=ImageTexture.create_from_image(data)
@@ -129,10 +136,11 @@ func _odcisk(j: int,p: Vector2,rx:float,ry:float,kolor: Color,kat: float) -> voi
 	draw_set_transform(Vector2.ZERO)
 
 func plama(p:Vector2, rx:float, ry:float, kolor:Color, kat:float=0.0) -> void:
-	_odcisk(2,p,rx,ry,kolor,kat)
+	_odcisk(2,p,rx*pow(_rozmach,.29),ry*pow(_rozmach,.29),kolor,kat)
 
 func blask(p:Vector2, rx:float, ry:float, kolor:Color, kat:float=0.0) -> void:
-	_odcisk(0,p,rx,ry,kolor,kat)
+	var roz:=pow(_rozmach,.58)
+	_odcisk(0,p,rx*roz,ry*roz,Color(kolor,minf(1.,kolor.a*sqrt(_rozmach))),kat)
 
 func slad(a:Vector2,b:Vector2,grubosc:float,kolor:Color,ziarno:int=0) -> void:
 	if kolor.a<=0.003 or grubosc<=0.02:
@@ -183,7 +191,7 @@ func farba(plik:String, prostokat:Rect2, p:Vector2, rozmiar:Vector2, kat:float, 
 	if not _tusze.has(plik):
 		_tusze[plik]=load("res://teatr/plotno/"+plik+".png")
 	draw_set_transform(p,kat,rozmiar.sign())
-	var roz:=rozmiar.abs()
+	var roz:=rozmiar.abs()*pow(_rozmach,.17)
 	draw_texture_rect_region(_tusze[plik],Rect2(-roz*pivot,roz),prostokat,kolor)
 	draw_set_transform(Vector2.ZERO)
 
@@ -194,6 +202,7 @@ func _draw() -> void:
 	if _a.is_empty() or f<=0.0 or f>=288.0:
 		return
 	maluj()
+	if not _odbitka and not wariant.is_empty():domaluj()
 
 ## Impast. Światło biegnie w poprzek pasma, a faktura przywiera do malowanej materii.
 static var _paleta:Dictionary={}
@@ -205,6 +214,16 @@ func _grunt() -> void:
 		if _paleta.has(i):continue
 		var farby:Texture2D=load("res://teatr/plotno/olej%d.png"%i)
 		if farby==null:continue
+		var plik:="res://teatr/plotno/olej%d.bin"%i
+		if FileAccess.file_exists(plik):
+			var dane:=FileAccess.get_file_as_bytes(plik).decompress(3762*3762,FileAccess.COMPRESSION_DEFLATE)
+			if dane.size()==3762*3762:
+				var pole:=Image.create_from_data(3762,3762,false,Image.FORMAT_R8,dane)
+				pole.generate_mipmaps()
+				var warstwa:=CanvasTexture.new()
+				warstwa.diffuse_texture=farby
+				warstwa.normal_texture=ImageTexture.create_from_image(pole)
+				farby=warstwa
 		_paleta[i]=farby
 		var px:PackedInt32Array=[0,418,836,1254]
 		var py:PackedInt32Array=[0,418,836,1254]
@@ -230,23 +249,25 @@ func _grunt() -> void:
 	if not _pigmenty.is_empty():return
 	# Ślad czterech płaskich pędzli, zaschnięty brzeg i prześwity gruntu.
 	for k in range(4):
-		var data:=Image.create(256,96,false,Image.FORMAT_RGBA8)
-		for y in range(96):
-			var pos:=y/96.
+		var data:=Image.create(640,216,false,Image.FORMAT_RGBA8)
+		for y in range(216):
+			var pos:=y/215.
 			var hairs:=r(y+147*k)
-			for x in range(256):
-				var t:=x/255.
+			for x in range(640):
+				var t:=x/639.
 				var q:=pos+sin(t*12+k+pos*6)*.021+.019*sin(t*5.+pos*11.)
-				var ln:=int(100*q)
-				var bristle:=r(ln+147*k)
-				var dry:=r(ln+10*k+1465)
+				var ln:=floori(187*q)
+				var gora:=floori(q*37.+t*1.85+1.3*sin(7.*t+k+q*7.))
+				var bristle:=r(ln+147*k)*.66+r(gora+318*k)*.34
+				var dry:=r(ln+10*k+1465)*.54+.46*r(gora+517*k)
 				var grain:=r(x+451*y+k*481)
 				var gleam:=smoothstep(.08,.84,cos(14.*q+3.*k+2.*t)*.65+bristle*.67)
-				var gap:=clampf(8.*(minf(q,1.-q)-.16*dry)+.43,0.,1.)
+				var gap:=smoothstep(-.028,.105,minf(q,1.-q)-.084*(dry-.22))
 				var flow:=minf(t+.037*sin(q*30),1.0-t+.03*sin(q*34+1))
 				var edge:=smoothstep(-.046,.008,flow-.084*dry-.06*hairs)
 				var a:float=gap*edge*clampf(.61+dry*.24+bristle*.28+.105*grain,0.,1.)
-				var v:=.71+bristle*.123+hairs*.066+gleam*.084+grain*.045
+				var fil:=sin(q*83.+k+2.*t)*.03+.048*(bristle-r(ln+147*k+1))
+				var v:=.635+bristle*.248+hairs*.031+gleam*.118+grain*.022+fil
 				data.set_pixel(x,y,Color(v,v*(.94+.06*hairs),v*(.94+.07*grain),a))
 		data.generate_mipmaps()
 		_pigmenty[k]=ImageTexture.create_from_image(data)
@@ -257,7 +278,7 @@ func olej(indeks:int,p:Vector2,rozmiar:Vector2,kat:float,alfa:float,pivot:Vector
 	if not _wycinki.has(id*10+indeks):return
 	var tekst:Texture2D=_paleta[id]
 	var region:Rect2=_wycinki[id*10+indeks]
-	var roz:=rozmiar.abs()
+	var roz:=rozmiar.abs()*pow(_rozmach,.17)
 	draw_set_transform(p,kat,rozmiar.sign())
 	draw_texture_rect_region(tekst,Rect2(-roz*pivot,roz),region,Color(tint,clampf(tint.a*alfa,0.,1.)))
 	draw_set_transform(Vector2.ZERO)
@@ -284,6 +305,42 @@ func _trasa(wierzcholki:PackedVector2Array,uv:PackedVector2Array,kolory:PackedCo
 		_trojkaty[klucz] = indeksy
 	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(),indeksy,wierzcholki,kolory,uv,PackedInt32Array(),PackedFloat32Array(),papier.get_rid())
 
+# Obrót przekroju zakrzywionej warstwy jest ograniczony odległością
+# próbek na łuku. Bez tego wnętrze łuku zawija się na drugą stronę
+# i przy nacisku szerokiego pędzla powstają poprzeczne schodki.
+func _kierunki(line:PackedVector2Array,szer:float) -> PackedVector2Array:
+	var liczba:=line.size()
+	var osie:=PackedVector2Array()
+	osie.resize(liczba)
+	var pol:=.5*absf(szer)
+	var dlugosc:=0.
+	for i in range(1,liczba):
+		dlugosc+=line[i-1].distance_to(line[i])
+	var odstep:=dlugosc/maxf(1.,liczba-1.)
+	var promien:=clampf(pol*.56/maxf(odstep,.1),1.,maxf(1.,liczba/3.))
+	var ostatni:=Vector2.UP
+	for i in range(liczba):
+		var a:=maxf(0.,i-promien)
+		var b:=minf(liczba-1.,i+promien)
+		var l:Vector2=line[int(a)].lerp(line[mini(liczba-1,int(a)+1)],a-floorf(a))
+		var p:Vector2=line[int(b)].lerp(line[mini(liczba-1,int(b)+1)],b-floorf(b))
+		var n:Vector2=(p-l).orthogonal().normalized()
+		if n.is_zero_approx():n=ostatni
+		osie[i]=n
+		ostatni=n
+	if liczba<3 or pol<odstep*.38:return osie
+	# Dwa kierunki przejścia utrzymują oś i nie dają opóźnienia na końcu.
+	var odwrot:=osie.duplicate()
+	for i in range(1,liczba):
+		var k:=liczba-i-1
+		var m:=minf(1.34,.78*line[i].distance_to(line[i-1])/maxf(.1,pol))
+		var l:=minf(1.34,.78*line[k].distance_to(line[k+1])/maxf(.1,pol))
+		osie[i]=osie[i-1].rotated(clampf(osie[i-1].angle_to(osie[i]),-m,m))
+		odwrot[k]=odwrot[k+1].rotated(clampf(odwrot[k+1].angle_to(odwrot[k]),-l,l))
+	for i in range(liczba):
+		osie[i]=osie[i].slerp(odwrot[i],.5)
+	return osie
+
 func olej_po_linii(indeks:int,pts:PackedVector2Array,szer:float,alfa:float,poziom:bool=true,tint:Color=Color.WHITE,z_kogo:int=0) -> void:
 	if szybko:
 		pts = _mniej(pts)
@@ -298,19 +355,17 @@ func olej_po_linii(indeks:int,pts:PackedVector2Array,szer:float,alfa:float,pozio
 	var uv:=PackedVector2Array()
 	var col:=PackedColorArray()
 	col.append(Color(tint,clampf(tint.a*alfa,0.,1.)))
-	var ost:=Vector2.UP
+	var osie:=_kierunki(pts,szer)
+	var przekroj:=clampi(2+floori(absf(szer)/17.),3,17)
 	for i in range(n):
 		var q:float=i/float(n-1)
-		var prev:=maxi(0,i-1)
-		var next:=mini(n-1,i+1)
-		var normal:Vector2=(pts[next]-pts[prev]).normalized().orthogonal()
-		if normal.is_zero_approx():normal=ost
-		ost=normal
-		for j in range(2):
-			p.append(pts[i]+normal*(.5-j)*szer)
-			var v:=Vector2(q,j) if poziom else Vector2(j,1.-q)
+		var normal:Vector2=osie[i]
+		for j in range(przekroj):
+			var t:=float(j)/(przekroj-1)
+			p.append(pts[i]+normal*(.5-t)*szer)
+			var v:=Vector2(q,t) if poziom else Vector2(t,1.-q)
 			uv.append((region.position+v*region.size)/pix)
-	_trasa(p,uv,col,n,2,tekst)
+	_trasa(p,uv,col,n,przekroj,tekst)
 
 func impasto(pts:PackedVector2Array,szer:float,ciemny:Color,sredni:Color,jasny:Color,ziarno:int=0,skret:float=0.) -> void:
 	if szybko:
@@ -325,19 +380,17 @@ func impasto(pts:PackedVector2Array,szer:float,ciemny:Color,sredni:Color,jasny:C
 	var barwy:=PackedColorArray()
 	var a:=r(ziarno+385)*6.283
 	var b:=r(ziarno+177)
-	var pol:=.49*szer
-	var poprz:=Vector2.UP
+	var pol:=.49*szer*pow(_rozmach,.22)
+	var osie:=_kierunki(pts,szer)
 	var stopnie:=4 if szybko else 7
 	var length:=float(n-1)
 	var flip:float=-1. if ziarno%3==2 else 1.
 	for i in range(n):
 		var x:=float(i)/length
-		var os:Vector2=(pts[mini(i+1,n-1)]-pts[maxi(0,i-1)]).normalized().orthogonal()
-		if os.is_zero_approx():os=poprz
-		poprz=os
+		var os:Vector2=osie[i]
 		var iq:=sin(x*PI)
 		var nacisk:=minf(1.,.083+pow(maxf(iq,0.),.54+.19*b)) if n>2 else .8
-		var brzeg:=.87+.081*sin(x*12+a)+.13*r(ziarno*47+i)
+		var brzeg:=.897+.074*sin(x*12+a)+.072*r(ziarno*47+i)+.022*cos(x*23.+a)
 		var obrys:=pol*nacisk*brzeg*flip
 		var rolling:=sin(x*(3.52+skret*2.7)+a+f*.023*skret)
 		var blik:=clampf(.33+.20*rolling+.089*sin(x*14.+b*5.),.17,.71)
@@ -345,7 +398,7 @@ func impasto(pts:PackedVector2Array,szer:float,ciemny:Color,sredni:Color,jasny:C
 		var tlo:=sredni.lerp(ciemny,.13+.27*(1.-iq))
 		var swiatlo:=sredni.lerp(jasny,jasnosc)
 		var pigmenty:Array[Color]=[ciemny.lerp(sredni,.51),sredni.lerp(jasny,.26),swiatlo,jasny.lerp(swiatlo,.81),tlo,ciemny,ciemny.lerp(sredni,.26)]
-		var rozklad:PackedFloat32Array=PackedFloat32Array([0.,blik*.61,blik,blik+.06,.52+blik*.35,.84+blik*.09,1.])
+		var rozklad:PackedFloat32Array=PackedFloat32Array([0.,blik*.61,blik,blik+.06,.569+blik*.36,.856+blik*.09,1.])
 		for j in range(stopnie):
 			var ktory:=j*2 if szybko else j
 			var y:=rozklad[ktory]
@@ -353,3 +406,116 @@ func impasto(pts:PackedVector2Array,szer:float,ciemny:Color,sredni:Color,jasny:C
 			uv.append(Vector2(x,y))
 			barwy.append(pigmenty[ktory])
 	_trasa(ws,uv,barwy,n,stopnie,_pigmenty[posmod(ziarno,4)])
+
+## Wariant istnieje jedynie w warstwie farby. Zegar, liczba kontaktów i wyniki
+## należą do walki. Ten sam moment można odtworzyć po przewinięciu w obie strony.
+var wariant:Dictionary={}
+var _rozmach:=1.0
+var _odbitka:=false
+var _odbitki:Dictionary={}
+var _paleta_akcji:=Color.TRANSPARENT
+var _blad := 0.0
+
+func domaluj() -> void:
+	pass
+
+func ma_augment(id:String) -> bool:
+	return id in wariant.get("augmenty",[])
+
+func wynik(i:int) -> String:
+	if i<0 or i>2 or f<float(czar.t[i+4]):return ""
+	var lista=wariant.get("oceny",[])
+	if i>=lista.size() or lista[i]==null:return ""
+	var nazwa:=str(lista[i]).to_lower()
+	return nazwa if nazwa in ["perfect","good","bad","miss"] else ""
+
+func miejsce(v:Variant,zapas:Vector2) -> Vector2:
+	if v is Vector2:return v
+	if v is Vector2i:return Vector2(v)
+	if (v is Array or v is PackedFloat32Array) and v.size()>=2:return Vector2(v[0],v[1])
+	return zapas
+
+func sasiedzi(swoi:bool) -> PackedVector2Array:
+	var pkt:=PackedVector2Array()
+	var k:="sojusznicy" if swoi else "sasiedzi_celu"
+	if wariant.has(k):
+		for xy in wariant[k]:
+			var p:=miejsce(xy,Vector2.INF)
+			if p.is_finite():pkt.append(p)
+		return pkt
+	for x:float in ([190.,620.] if swoi else [980.,1410.]):
+		pkt.append(Vector2(x if d>0 else 1600.-x,680.))
+	return pkt
+
+func _barwa_rytu(p:Color,duch:float) -> void:
+	if _paleta_akcji==p and _blad==duch:return
+	_paleta_akcji=p
+	_blad=duch
+	if material is ShaderMaterial:
+		material.set_shader_parameter("farba_rytu",p)
+		material.set_shader_parameter("widmo",duch)
+	else:
+		self_modulate=Color.WHITE.lerp(Color(p,1.),p.a*.42).lerp(Color("becfdc"),duch)
+
+func ustaw_wariant(wpis:Dictionary) -> void:
+	wariant=wpis
+	_rozmach=clampf(float(wpis.get("skala",1.)),.5,2.)
+	var p=wpis.get("pigment")
+	if p is String:p=Color.from_string(p,Color.TRANSPARENT)
+	_barwa_rytu(p if p is Color else Color.TRANSPARENT,0.)
+	queue_redraw()
+
+func _odcisnij(typ:String,cel:Vector2,czas_echa:float,gestosc:float,duch:float) -> void:
+	if not _odbitki.has(typ):
+		var nowa=get_script().new()
+		nowa._odbitka=true
+		nowa.przygotuj(czar,_tory,S,cel,przod)
+		nowa.show_behind_parent=true
+		add_child(nowa)
+		_odbitki[typ]=nowa
+	var kopia=_odbitki[typ]
+	if "szybko" in self:kopia.szybko=get("szybko")
+	if "portret" in self:
+		for k in ["portret","podstawa","oko_uv","dlon_uv","piers_uv"]:
+			if k in self:kopia.set(k,get(k))
+	kopia.visible=true
+	kopia.T=cel
+	kopia.d=d
+	kopia._barwa_rytu(_paleta_akcji,duch)
+	kopia.modulate.a=gestosc
+	var wlasny:bool=czar.get("stan","") in ["odnowa","odbicie","mur"] or czar.id=="poludnica_4"
+	var punkty:=_b
+	if typ=="dusza" and not wlasny:
+		punkty={}
+		for k in _b:
+			punkty[k]=cel+(_b[k]-T)*.74
+	# Zaklęcia osobiste nie używają B. Ich odbitka odrywa się od ręki
+	# jako całość i zakreśla łuk do adresata.
+	if wlasny and typ!="wtor":
+		var droga:=e(wyrzut+4,h1+czas_echa+6)
+		var wielkosc:=1.-.27*droga
+		kopia.scale=Vector2.ONE*wielkosc
+		kopia.position=S.lerp(cel,droga)-S*wielkosc+Vector2(-d*72.*droga,-115.*sin(PI*droga))
+	elif typ=="kurhan":
+		kopia.position=Vector2(d*lerpf(-24.,124.,e(h1+9,h3+38)),-15.*e(wyrzut,h1))
+	elif typ=="wtor":
+		kopia.position=Vector2(-d*13.,-9.)*e(g2,wyrzut)
+	kopia.czas(f-czas_echa,moc,_a,punkty)
+
+func _echo_rytu() -> void:
+	if _odbitka:return
+	for kopia in _odbitki.values():kopia.visible=false
+	if f<=0. or f>=288. or _a.is_empty():return
+	var dwa:=ma_augment("dwie_dusze")
+	var kurhan:=ma_augment("echo_kurhanu")
+	if not (wariant.get("echo",false) or dwa or kurhan):return
+	var al:=w(wyrzut-18,wyrzut+8,267,287)
+	if al<=.001:return
+	if dwa:
+		var inne:=sasiedzi(false)
+		var domyslny:=inne[0] if not inne.is_empty() else Vector2.INF
+		var cel:=miejsce(wariant.get("drugi_cel",domyslny),Vector2.INF)
+		if cel.is_finite() and cel.distance_to(T)>1.:
+			_odcisnij("dusza",cel,5.,.53*al,.47)
+	if kurhan:_odcisnij("kurhan",T,17.,.39*al,.92)
+	if not dwa and not kurhan:_odcisnij("wtor",T,8.,.23*al,.15)

@@ -1,6 +1,6 @@
 extends "res://teatr/pracownia.gd"
 ## Obie warstwy obrzędu i sylwetki żyją w układzie świata. Kamerę,
-## interfejs, ocenę gestów i czas dostarcza nadrzędny pokój HTML.
+## interfejs, ocenę gestów i czas dostarcza widok bitwy.
 const Odruch = preload("res://teatr/odruch.gd")
 const Podloze = preload("res://teatr/podloze.gdshader")
 const Swiatlo = preload("res://teatr/swiatlo.gdshader")
@@ -165,11 +165,16 @@ func _otoczenie(room:int) -> void:
 	grunt.material.set_shader_parameter("pigment",pigment)
 
 func _przygotuj(numer:int,hero:int,foe:int,room:int) -> void:
-	var zmiana := lewy._id != hero or prawy._id != foe
-	if lewy._id != hero:
-		lewy.ustaw(hero,WYS[hero-1])
-	if prawy._id != foe:
-		prawy.ustaw(foe,WYS[foe-1])
+	# Drugi tor IV odpowiada tylko konkretnej parze z pracowni. Dla
+	# pozostałych ofiar, Q/E i trybu lekkiego mamy adaptacyjne klipy II.
+	var czar: Dictionary = zaklecia[numer] if numer >= 0 else {}
+	var pelny := not szybko and numer >= 0
+	var iv_l := pelny and int(czar.kto) == hero
+	var iv_p := pelny and (int(czar.kto) == foe or int(czar.cel) == foe)
+	var zmiana := lewy._id != hero or prawy._id != foe or lewy.rytual != iv_l or prawy.rytual != iv_p
+	if zmiana:
+		lewy.ustaw(hero, WYS[hero-1], iv_l)
+		prawy.ustaw(foe, WYS[foe-1], iv_p)
 	if numer == _numer and not zmiana:
 		if room != _pokoj:
 			_otoczenie(room)
@@ -236,8 +241,17 @@ func punkty() -> Dictionary:
 func ustaw(hero:int,foe:int,who:int,slot:int,f:float,moc:float,czas:float,room:int,tryb:String,reakcje:Array,oceny:Array,zywy:bool,zywy_wrog:bool) -> void:
 	var numer := (who-1)*5+slot-1 if who==hero or who==foe else -1
 	_przygotuj(numer,hero,foe,room)
-	lewy.naloz(ruch_l.oblicz(hero,wpis,f,moc,tryb,reakcje,oceny,czas,zywy))
-	prawy.naloz(ruch_p.oblicz(foe,wpis,f,moc,tryb,reakcje,oceny,czas,zywy_wrog))
+	for i in range(2):
+		var aktor := lewy if i == 0 else prawy
+		var ruch := ruch_l if i == 0 else ruch_p
+		var zyje := zywy if i == 0 else zywy_wrog
+		if aktor.rytual:
+			aktor.poza(wpis, f, aktor._id == who, moc)
+			# Śmierć od kontry także wygasza aktora, obrys i cień.
+			if not zyje or ruch._smierc:
+				ruch.oblicz(aktor._id, {}, f, moc, tryb, reakcje, oceny, czas, zyje)
+		else:
+			aktor.naloz(ruch.oblicz(aktor._id,wpis,f,moc,tryb,reakcje,oceny,czas,zyje))
 	var l := _punkty(lewy)
 	var p := _punkty(prawy)
 	l.parada = ruch_l.parada(l,wpis,f,tryb,reakcje)

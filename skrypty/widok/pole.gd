@@ -5,6 +5,7 @@ extends Node2D
 signal klik(j: Jednostka)
 signal najechano(j: Jednostka)
 
+const TuszF01 = preload("res://skrypty/widok/tusz_f01.gd")
 const AktorPola = preload("res://skrypty/widok/aktor_pola.gd")
 const Odruch = preload("res://teatr/odruch.gd")
 
@@ -23,6 +24,7 @@ var tabliczki: Dictionary = {} ## Jednostka -> Control
 var zaznaczalne: Array = []
 var wybrany: Jednostka
 var podswietlony: Jednostka
+var _pod_mysza: Jednostka
 var aktywny: Jednostka
 var czas := 0.0
 var _klatka := 0
@@ -60,6 +62,7 @@ func ustaw(b: Bitwa, numer_pokoju: int, nakladka: Control) -> void:
 		add_child(cien)
 		cienie[j] = cien
 		warstwa.add_child(a)
+		TuszF01.aktor(a)
 		aktorzy[j] = a
 		ruchy[j] = Odruch.new()
 		var t := Tabliczka.new()
@@ -168,8 +171,11 @@ func _unhandled_input(e: InputEvent) -> void:
 		return
 	if e is InputEventMouseMotion:
 		var j := jednostka_pod(get_global_mouse_position())
-		if j != podswietlony:
-			podswietlony = j
+		# Najechanie na tło usuwa opis, ale nie wybór klawiaturą.
+		if j != _pod_mysza or (j and j != podswietlony and zaznaczalne.has(j)):
+			_pod_mysza = j
+			if zaznaczalne.is_empty() or zaznaczalne.has(j):
+				podswietlony = j
 			najechano.emit(j)
 	elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 		var j := jednostka_pod(get_global_mouse_position())

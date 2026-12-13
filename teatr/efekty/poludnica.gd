@@ -72,7 +72,103 @@ func _zmruz(oko: Vector2, sila: float, cieplo: float) -> void:
 	impasto(_luk(p - ciesn * 14, p + dol * 4, p + ciesn * 7 + dol * 3, p + ciesn * 11 - dol * 2, 7), 5.6, ton("2c1021", sila), ton("61291f", sila), ton("f4ad62", sila * 0.79), 81, 1.7)
 	var lza: Vector2 = p + ciesn * 4
 	var bieg: float = e(h3, h3 + 30.0)
+	blask(lza + Vector2(2, 28) * bieg, 9.0, 11.0, ton("f8bf82", cieplo * bieg * 0.62))
 	impasto(_luk(lza, lza + Vector2(6, 11) * bieg, lza + Vector2(-1, 21) * bieg, lza + Vector2(3, 32) * bieg, 8), 3.1 * bieg, ton("4b1721", sila), ton("aa4b34", sila), ton("ffdfaa", sila * 0.51), 129, 1.1)
+
+
+## Kłos obraca się nad korzeniem. Przy nasadzie przekrój jest poziomy,
+## wyżej ugina się pod ciężarem. Na samym końcu wiotkie źdźbło może
+## zawrócić, dlatego szerokość odkładamy wzdłuż wspólnej osi łanu.
+func _klos(indeks: int, droga: PackedVector2Array, szer: float, ile: float, kolor: Color, kod: int) -> void:
+	var n: int = droga.size()
+	var dol: Vector2 = droga[0]
+	var os: Vector2 = droga[n - 1] - dol
+	var dl: float = os.length()
+	if ile < 0.006 or dl < 2:
+		return
+	var trzon: Vector2 = os / dl
+	var bok: Vector2 = trzon.orthogonal()
+	var sila: float = ile * smoothstep(1, 21, dl)
+	var atlas: Texture2D = _paleta[7]
+	var pole: Rect2 = _wycinki[70 + indeks]
+	var uv := PackedVector2Array()
+	var xy := PackedVector2Array()
+	var barwy := PackedColorArray()
+	var rysa: float = 0.09 * sin(f * 0.041 + kod) + 0.16 * trzon.x
+	var zgniecenie: float = smoothstep(0.13, 0.55, -trzon.y)
+	var nacisk: float = 0.94 + 0.09 * r(kod + 32)
+	var koniec: float = clampf(dl / (0.97 * absf(szer)), 0.53, 1.0)
+	var grub: float = szer * koniec * nacisk
+	var gleba: Vector2 = dol + Vector2(-0.37 * grub, 0)
+	blask(gleba + Vector2(4, 2), 0.56 * absf(grub), 11 + absf(grub) * 0.039, ton("1b0e15", 0.58 * sila))
+	# Równomierny postęp wzdłuż osi pilnuje włosia na wewnętrznym łuku.
+	for i in n:
+		var q: float = float(i) / (n - 1)
+		var ruch: Vector2 = droga[i] - dol
+		var krzywa: float = ruch.dot(bok)
+		var p: Vector2 = dol + q * os + bok * krzywa
+		var swiatlo: float = 0.66 + 0.31 * smoothstep(0.06, 0.71, q) + 0.11 * sin(7 * q + kod)
+		var pochylenie: float = trzon.x * (0.46 + 0.54 * zgniecenie) * smoothstep(0.11, 0.89, q)
+		var scin: float = sin(q * PI) * (0.034 + 0.035 * r(kod + 732))
+		var lin: float = rysa + 0.31 + 0.18 * cos(5.2 * q + 0.91 * kod)
+		for j in 6:
+			var v: float = j * 0.2
+			var odcisk: float = (0.5 - v) * grub * (1.0 + scin * cos(7.7 * q + kod))
+			var poz: Vector2 = p + Vector2(-1, -pochylenie) * odcisk
+			# W okresie suszy końce leżą na ścieżce zamiast przenikać pod nią.
+			poz.y = minf(poz.y, dol.y + 2.0)
+			xy.append(poz)
+			uv.append((pole.position + Vector2(v, 1.0 - q) * pole.size) / atlas.get_size())
+			var refleks: float = (1.0 - smoothstep(0.0, 0.29, absf(v - lin))) * (0.08 + 0.14 * sin(PI * q))
+			var barwa: Color = kolor * Color(swiatlo + refleks, swiatlo * 0.95 + 1.27 * refleks, swiatlo + 0.13 + 0.26 * refleks)
+			barwy.append(Color(barwa, sila * (0.55 + 0.45 * smoothstep(0.0, 0.07, q))))
+	_trasa(xy, uv, barwy, n, 6, atlas)
+
+
+## W locie plewy mijają się na zakręcie. Naprężenie wewnętrznej
+## krawędzi wyznacza jej zasięg, a włosie odnajduje barwę po drugiej
+## stronie załamania. Punkty środka i czas przelotu pozostają bez zmian.
+func _plewy(indeks: int, droga: PackedVector2Array, szer: float, ile: float, poziom: bool, kolor: Color, kod: int) -> void:
+	if ile < 0.004:
+		return
+	var atlas: Texture2D = _paleta[7]
+	var pole: Rect2 = _wycinki[70 + indeks]
+	var uv := PackedVector2Array()
+	var xy := PackedVector2Array()
+	var barwy := PackedColorArray()
+	var n: int = droga.size()
+	var pol: float = absf(szer) * 0.5
+	var lustro: float = signf(szer)
+	var dl: float = droga[0].distance_to(droga[n - 1])
+	var a: float = ile * smoothstep(3, minf(91, pol * 1.12), dl)
+	if a < 0.003:
+		return
+	var obr: float = 0.37 + 0.16 * sin(0.057 * f + kod)
+	for i in n:
+		var q: float = float(i) / (n - 1)
+		var p: Vector2 = droga[i]
+		var l: Vector2 = droga[maxi(0, i - 2)]
+		var h: Vector2 = droga[mini(n - 1, i + 2)]
+		var bok: Vector2 = l.direction_to(h).orthogonal() * lustro
+		var nap: float = 0.0
+		if i > 0 and i < n - 1:
+			var we: Vector2 = p - l
+			var wy: Vector2 = h - p
+			var szerokosc: float = maxf(0.16, 0.5 * (we.length() + wy.length()))
+			nap = (we.normalized() - wy.normalized()).length() * pol / szerokosc
+		var luz: float = 1.0 / sqrt(1.0 + 1.51 * nap * nap)
+		var nacisk: float = 0.74 + 0.22 * sin(PI * q) + 0.067 * sin(kod + q * 9)
+		var prom: float = pol * luz * nacisk
+		var odblask: float = 0.87 + 0.079 * sin(7.1 * q - 0.06 * f + kod) + 0.093 * luz
+		for j in 5:
+			var v: float = j * 0.25
+			var blik: float = (1.0 - smoothstep(0.0, 0.29, absf(v - obr - 0.22 * sin(q * 7.3)))) * 0.2
+			xy.append(p + bok * (1.0 - 2.0 * v) * prom)
+			var teks := Vector2(q, v) if poziom else Vector2(v, 1 - q)
+			uv.append((pole.position + teks * pole.size) / atlas.get_size())
+			var sw: float = odblask + blik
+			barwy.append(Color(kolor * Color(sw, sw + 0.17 * blik, sw + 0.32 * blik), a * (0.42 + 0.58 * luz)))
+	_trasa(xy, uv, barwy, n, 5, atlas)
 
 
 ## Cień w zenicie. Ziarnko wpada w szczelinę istniejącego zaćmienia
@@ -107,22 +203,26 @@ func _zenit() -> void:
 			var p: Vector2 = tarcza + n * 171.0
 			var dl: float = (76.0 + 154.0 * r(j + 511)) * (0.6 + 0.4 * a + 0.14 * brzask)
 			var ruch: Vector2 = n * dl
-			var struga: PackedVector2Array = _luk(p, p + bok * 63 + ruch * 0.42, p + ruch * 0.51 - bok * (52 + 39 * sin(i + f * 0.052)), p + ruch - bok * 48)
-			olej_po_linii(3, struga, 128 + 86 * r(j + 74), a * 0.58, false, ton("ffa564"))
+			var struga: PackedVector2Array = _luk(p, p + bok * 63 + ruch * 0.42, p + ruch * 0.51 - bok * (52 + 39 * sin(i + f * 0.052)), p + ruch - bok * 48, 28)
+			_plewy(3, struga, 128 + 86 * r(j + 74), a * 0.58, false, ton("ffa564"), j)
 			impasto(struga, 13 + 19 * r(j + 33), ton("5b211d", a * 0.42), ton("de5722", 0.62 * a), ton("fff2aa", 0.76 * a), j, 2.2)
 		blask(os, 201, 168, ton("ffd977", sila * (0.71 + brzask * 0.18)))
 		olej(1, os, Vector2(102, 248) * (0.62 + 0.41 * sila), obrot - 1.32, sila * 0.87)
 		var faza: float = e(wyrzut - 6, h1)
 		var kolumna: Vector2 = os.lerp(T, faza)
 		if faza > 0.001:
-			var smug: PackedVector2Array = _luk(os, os.lerp(kolumna, 0.36) + Vector2(-67, 25), os.lerp(kolumna, 0.82) + Vector2(45, -64), kolumna)
-			olej_po_linii(3, smug, -360, poludnie * 0.48, false, ton("ffe2b7"))
+			var smug: PackedVector2Array = _luk(os, os.lerp(kolumna, 0.36) + Vector2(-67, 25), os.lerp(kolumna, 0.82) + Vector2(45, -64), kolumna, 31)
+			_plewy(3, smug, -360, poludnie * 0.48, false, ton("ffe2b7"), 221)
 			blask(kolumna, 207, 238, ton("ffc073", 0.52 * poludnie))
 		_gleba(T.x + 113, 542, poludnie, "44221f", "b36330", "ffdc8d", 762)
 		var skurcz: float = 1.0 - e(chwyt, h1 + 1)
-		var cien := Transform2D(Vector2(0.26 + 0.08 * skurcz, 0.009), Vector2(0.24 * skurcz, -0.012 - 0.044 * skurcz), T)
-		draw_set_transform_matrix(cien)
-		draw_texture(portret, -podstawa, ton("160c18", sila * 0.74))
+		# Miękki półcień zagęszcza się przy samym obcasie. Ograniczony
+		# kontrast cienkich brzegów zapobiega czarnym szpilkom przy zenicie.
+		for k in 5:
+			var t: float = k * 0.5 - 1.0
+			var cien := Transform2D(Vector2(0.26 + 0.08 * skurcz, 0.009), Vector2(0.24 * skurcz + t * 0.014, -0.012 - 0.044 * skurcz + t * 0.004), T + Vector2(2.1, 0.47) * t)
+			draw_set_transform_matrix(cien)
+			draw_texture(portret, -podstawa, ton("160c18", sila * (0.18 - 0.053 * absf(t))))
 		draw_set_transform(Vector2.ZERO)
 		blask(T, 130, 46, ton("1a0e17", 0.93 * sila), 0.08)
 	else:
@@ -143,7 +243,7 @@ func _zenit() -> void:
 		var strzal: float = e(h2, h3 + 12)
 		var wys: float = (105 + 123 * r(j + 71)) * (0.69 if przod else 1.0)
 		var p: Vector2 = pod + Vector2(18 + 52 * sin(i) - strzal * 108, -wys) * wzrost
-		olej_po_linii(2, _luk(pod, pod + Vector2(8, -wys * 0.43) * wzrost, p + Vector2(14, wys * 0.15), p, 8), (92 + 111 * r(j + 85)) * signf(xx), wzrost * 0.92, false, ton("ffda92"))
+		_klos(2, _luk(pod, pod + Vector2(8, -wys * 0.43) * wzrost, p + Vector2(14, wys * 0.15) * wzrost, p, 18), (92 + 111 * r(j + 85)) * signf(xx), wzrost * 0.92, ton("ffda92"), j)
 		var pos: Vector2 = p.lerp(oko + Vector2(3, -9), dym)
 		pos += Vector2(sin(i * 2.5) * 87 * sin(PI * dym), -47 * sin(PI * dym))
 		pos += Vector2(-111 - 248 * r(j + 41), 145 * sin(i) + 147 * strzal) * strzal
@@ -165,9 +265,66 @@ func _zenit() -> void:
 		var lot: float = u(at, h3)
 		var kon: Vector2 = tor(j, lot, A("oko"), oko) + Vector2(-251, 64 - j * 54) * e(h3, h3 + 13)
 		var pocz: Vector2 = tor(j, e(at + 5, h3 + 8), A("oko"), oko)
-		var smuga: PackedVector2Array = _luk(pocz, pocz.lerp(kon, 0.42) + Vector2(0, 102 * sin(4.0 * lot + j)), kon + Vector2(139 * lot, -45 * sin(f * 0.1)), kon)
-		olej_po_linii(3, smuga, 174 + 43 * j, a * 0.76, true, ton("ffd28d"))
-		blask(kon, 184, 82, ton("ffd382", a * 0.6))
+		# Tuż przed stykiem wiatr skraca ogon. Składowa wzdłuż drogi
+		# musi rosnąć, inaczej szeroka wstęga zawija się w ostry klin.
+		var odleglosc: float = pocz.distance_to(kon)
+		var rozwin: float = smoothstep(13.0, 265.0, odleglosc)
+		var os_lotu: Vector2 = pocz.direction_to(kon)
+		var wznies: Vector2 = pocz.lerp(kon, 0.42) + Vector2(0, 102 * sin(4.0 * lot + j)) * rozwin
+		var schyl: Vector2 = kon.lerp(pocz, 0.26).lerp(kon + Vector2(139 * lot, -45 * sin(f * 0.1)), rozwin)
+		var podmuch: float = clampf((wznies - pocz).dot(os_lotu), 0.24 * odleglosc, 0.46 * odleglosc)
+		var sklon: float = clampf((schyl - pocz).dot(os_lotu), 0.54 * odleglosc, 0.84 * odleglosc)
+		wznies += os_lotu * (podmuch - (wznies - pocz).dot(os_lotu))
+		schyl += os_lotu * (sklon - (schyl - pocz).dot(os_lotu))
+		var smuga: PackedVector2Array = _luk(pocz, wznies, schyl, kon, 47)
+		_plewy(3, smuga, (174 + 43 * j) * (0.44 + 0.56 * rozwin), a * 0.76, true, ton("ffd28d"), j + 182)
+		blask(kon, 184, 82, ton("ffd382", a * 0.535))
+
+
+## Pas wypolerowanego metalu przechodzi kolejno przez dwa załamania.
+## Refleks i przepalona krawędź są na powierzchni, nie w środku duszka.
+func _blacha(p: Vector2, rozmiar: Vector2, kat: float, ile: float, nacisk: float, opad: float) -> void:
+	if ile < 0.003 or rozmiar.x < 1:
+		return
+	var atlas: Texture2D = _paleta[4]
+	var pole: Rect2 = _wycinki[41]
+	var xy := PackedVector2Array()
+	var uv := PackedVector2Array()
+	var paleta := PackedColorArray()
+	var polysk: float = sin(kat + 0.43)
+	var szczelina: float = 0.45 + 0.28 * polysk
+	# Styk skorupy z kaftanem przechodzi w cień na drodze.
+	var styk: float = smoothstep(0.71, 0.87, opad)
+	var osad: Vector2 = p.lerp(Vector2(p.x, 738), styk)
+	blask(osad + Vector2(-7, 9), 0.83 * rozmiar.x, 0.79 * rozmiar.y, ton("190f1a", ile * 0.79), kat * (1.0 - styk))
+	for i in 16:
+		var x: float = float(i) / 15
+		for j in 17:
+			var y: float = float(j) / 16
+			var lokal := Vector2(x, y)
+			var pos: Vector2 = p + ((lokal - SRODEK) * rozmiar).rotated(kat)
+			var kier: float = x * 0.47 + y + 0.083 * cos(x * 3.2)
+			var pasmo: float = 1.0 - smoothstep(0.0, 0.19, absf(kier - szczelina - 0.078))
+			var blik: float = 1.0 - smoothstep(0.0, 0.09, absf(kier - 0.48 - 0.42 * szczelina))
+			var zar: float = (1.0 - smoothstep(0.02, 0.42, lokal.distance_to(Vector2(0.52, 0.49)))) * nacisk
+			var jas: float = 0.84 + 0.17 * pasmo + 0.28 * blik + 0.12 * polysk
+			var kolor := Color(jas + zar * 0.47, 0.94 * jas + 0.29 * zar, 0.81 * jas + 0.19 * y + 0.07 * zar)
+			xy.append(pos)
+			uv.append((pole.position + lokal * pole.size) / atlas.get_size())
+			paleta.append(Color(kolor, ile))
+	_trasa(xy, uv, paleta, 16, 17, atlas)
+	if nacisk < 0.01:
+		return
+	# Dwie rzeczywiste szczeliny skorupy z atlasu Strażniczki.
+	for k in 2:
+		var a := Vector2(0.45, 0.38) if k == 0 else Vector2(0.46, 0.49)
+		var b := Vector2(0.478, 0.43) if k == 0 else Vector2(0.496, 0.51)
+		var c := Vector2(0.436, 0.466) if k == 0 else Vector2(0.54, 0.45)
+		var z := Vector2(0.46, 0.49) if k == 0 else Vector2(0.63, 0.45)
+		var pek: PackedVector2Array = _luk(a, b, c, z, 9)
+		for j in pek.size():
+			pek[j] = p + ((pek[j] - SRODEK) * rozmiar).rotated(kat)
+		impasto(pek, 3.2 + k * 1.1, ton("6a2820", nacisk), ton("f2843b", nacisk), ton("ffefb5", nacisk), 361 + k, 1.7)
 
 
 ## Młocka. Jedno szarpnięcie snopem podrywa remizę plew. Lej idzie
@@ -210,7 +367,7 @@ func _mlocka() -> void:
 			var nacisk: float = (1.0 - imp * 0.48) * (1.0 - smoothstep(0.44, 0.69, q) * 0.49)
 			var wiel: float = (156 - 16 * j) * e(g2 + j * 6, chwyt + j * 5)
 			var istn: float = w(g2 + j * 6, chwyt + j * 5, 245 + 8 * j, 286)
-			olej(1, balist, wiel * Vector2((0.79 - 0.11 * j) * nacisk, 1.0 - smoothstep(0.69, 0.91, q) * 0.6), -0.25 + j * 0.26 - q * (2.9 + j * 1.62), istn, SRODEK, ton("ede1cc"), 4)
+			_blacha(balist, wiel * Vector2((0.79 - 0.11 * j) * nacisk, 1.0 - smoothstep(0.69, 0.91, q) * 0.6), -0.25 + j * 0.26 - q * (2.9 + j * 1.62), istn, imp, q)
 			blask(miejsce, 174, 166, ton("f99748", imp * 0.83))
 			if f >= kontakt:
 				for k in 14:
@@ -237,7 +394,7 @@ func _mlocka() -> void:
 		var kon: Vector2 = srodek + Vector2((sin(z) + (0.36 if przod else 0.0)) * rr, -rr * (0.7 + 0.44 * n) + opad * 481)
 		var wznies: Vector2 = srodek + Vector2((189 + 104 * cos(z)) * zasieg, rr * sin(z - 0.4) + 38)
 		var wyrwa: Vector2 = srodek + Vector2(-rr * (0.68 + 0.38 * sin(z)), 61 * cos(z) - rr * 0.32)
-		var pts: PackedVector2Array = _luk(pocz, wznies, wyrwa, kon, 22)
+		var pts: PackedVector2Array = _luk(pocz, wznies, wyrwa, kon, 42)
 		var ile: float = a * (0.35 + 0.18 * n if przod else 0.8) * (0.81 + 0.19 * moc)
 		if przod:
 			var skron: Vector2 = B("glowa").lerp(piers, 0.24)
@@ -245,7 +402,7 @@ func _mlocka() -> void:
 			for p0 in pts:
 				bliskosc = minf(bliskosc, smoothstep(44, 217, p0.distance_to(skron)))
 			ile *= 0.31 + 0.69 * bliskosc
-		olej_po_linii(3 if i % 4 else 8, pts, (1 if i % 3 else -1) * (114 + 117 * n), ile, i % 4 != 0, ton("ffd189" if przod else "d69866"))
+		_plewy(3 if i % 4 else 8, pts, (1 if i % 3 else -1) * (114 + 117 * n), ile, i % 4 != 0, ton("ffd189" if przod else "d69866"), j)
 		for k in 12:
 			var l: int = j + 14 * k
 			var t: float = fposmod((f - chwyt) * (0.014 + r(l + 831) * 0.014) + r(l + 118), 1.0)
@@ -318,7 +475,7 @@ func _lato() -> void:
 		var wiatr: float = -0.18 * sin(0.048 * f + x * 0.014) + (r(j + 91) - 0.52) * 0.5 + wiotki * 0.61
 		var p: Vector2 = pod + Vector2(wiatr, -1.0 + 0.53 * wiotki) * wys
 		var szczyt: Vector2 = p + Vector2(wiotki * 71, wiotki * wiotki * wys * 0.36)
-		var pts: PackedVector2Array = _luk(pod, pod + Vector2(wiatr * 0.23, -0.44) * wys, p + Vector2(-wiatr * wys * 0.24, -23 * wiotki), szczyt, 11)
+		var pts: PackedVector2Array = _luk(pod, pod + Vector2(wiatr * 0.23, -0.44) * wys, p + Vector2(-wiatr * wys * 0.24, -23 * wiotki), szczyt, 18)
 		var kolor: Color = ton("769251").lerp(ton("ffde8a"), wiaz).lerp(ton("8b6960"), wiotki)
 		var doza: float = zgas * wzrost * (0.96 if przod else 0.86)
 		var szer: float = (68 + 113 * r(j + 36)) * (0.5 + 0.5 * wzrost) * (-1 if r(j + 339) < 0.31 else 1)
@@ -326,8 +483,8 @@ func _lato() -> void:
 		if przod:
 			szer *= 0.64 + 0.32 * r(j + 321)
 			kolor = kolor.lerp(ton("996039"), 0.39 * r(911 + i))
-		olej_po_linii(gatunek, pts, szer, doza * (1.0 - wiotki), false, kolor)
-		olej_po_linii(5 if i % 3 else 8, pts, szer * 1.08, doza * wiotki, false, kolor)
+		_klos(gatunek, pts, szer, doza * (1.0 - wiotki), kolor, j)
+		_klos(5 if i % 3 else 8, pts, szer * 1.08, doza * wiotki, kolor, j)
 		if wiotki > 0.01:
 			var opad: Vector2 = szczyt.lerp(Vector2(szczyt.x + wiotki * 46, pod.y), wiotki * wiotki)
 			_zyto(opad, 11, i + 6 * wiotki, wiotki * zgas, i)
@@ -343,10 +500,58 @@ func _lato() -> void:
 		var cel: Vector2 = A("piers").lerp(A("glowa"), r(j))
 		var p: Vector2 = tor(i % 2, q, z, cel) + Vector2(17 * sin(i), -44 + 75 * sin(i + q * 8)) * sin(PI * q)
 		var sila: float = sin(q * PI) * moc
-		olej(1 if i % 3 else 5, p, Vector2(38, 105) * (0.61 + 0.42 * r(i)), 1.29 + q * 0.53 + 0.27 * sin(i), sila)
+		var kat: float = 1.29 + q * 0.53 + 0.27 * sin(i)
+		var odb: float = 0.5 + 0.5 * cos(10 * q + j)
+		var leb: Vector2 = Vector2(38, 105) * (0.61 + 0.42 * r(i))
+		var kolor: Color = ton("b39575").lerp(ton("fff8e0"), 0.39 + 0.61 * odb)
+		olej(1 if i % 3 else 5, p, leb, kat, sila, SRODEK, kolor)
+		_zyto(p + Vector2(0, -0.31 * leb.y).rotated(kat), 6.7, kat + 0.07 * sin(i), sila * odb, i, odb)
 		_zyto(p + Vector2(-43, 7 * sin(i)), 11, 6 * q, sila, j, 0.95)
 	if not przod:
 		olej(1, A("glowa") + Vector2(-52, 33), Vector2(-211, 251) * powrot, 0.67, powrot, NASADA)
+
+
+## Dno kielicha przyjmuje uderzenie jako pierwsze. Przez ułamek
+## sekundy obrzeże ma jeszcze dawny kształt i łapie światło od spodu.
+func _kielich(p: Vector2, wiel: float, kat: float, ile: float, otwarcie: float, traf: float, kod: int) -> void:
+	if ile < 0.003:
+		return
+	var atlas: Texture2D = _paleta[7]
+	var pole: Rect2 = _wycinki[76]
+	var xy := PackedVector2Array()
+	var uv := PackedVector2Array()
+	var barwy := PackedColorArray()
+	var os := Vector2(0.53, 0.47)
+	var roz: Vector2 = wiel * Vector2((0.27 + 0.74 * otwarcie) * (-1 if kod == 2 else 1), 0.56 + 0.45 * otwarcie)
+	var baza: Color = ton("b98272").lerp(ton("ffe2b9"), otwarcie)
+	var oddech: float = puls(traf + 4, 6.7)
+	var dzialki: float = (0.73 + 0.27 * cos(0.11 * f + 2.71 * kod)) * otwarcie
+	var swiatlo: Vector2 = Vector2.LEFT.rotated(-kat)
+	if kod == 2:
+		swiatlo.x = -swiatlo.x
+	for i in 17:
+		for j in 17:
+			var v := Vector2(float(i) / 16, float(j) / 16)
+			var offset_uv: Vector2 = v - os
+			var od: float = offset_uv.length()
+			var fala: float = puls(traf + 1 + od * 13, 5)
+			var grzbiet: float = 0.61 * cos(8 * v.x + kod + 5.3 * v.y) + 0.39 * sin(13 * v.y - 5.7 * v.x)
+			var wypukle: float = smoothstep(0.13, 0.37, od)
+			var odchyl: float = 1.0 + wypukle * grzbiet * (0.04 * dzialki + 0.05 * fala)
+			var ruch := Vector2(0.033 * (oddech - fala), 0.056 * (fala - oddech) + 0.021 * dzialki * grzbiet * wypukle)
+			xy.append(p + ((offset_uv * odchyl + ruch) * roz).rotated(kat))
+			uv.append((pole.position + v * pole.size) / atlas.get_size())
+			var bok: float = offset_uv.dot(swiatlo)
+			var refl: float = (0.43 + 0.57 * smoothstep(-0.2, 0.27, bok)) * fala
+			var sw: float = 0.91 + 0.11 * grzbiet - 0.04 * v.y + 0.19 * bok + 0.33 * refl
+			barwy.append(Color(baza * Color(sw + 0.059, sw + 0.36 * refl, sw + 0.14 * v.y + 0.25 * refl), ile))
+	_trasa(xy, uv, barwy, 17, 17, atlas)
+	# Mokry refleks wzdłuż zagięcia dolnego płatka.
+	var krawedz: PackedVector2Array = _luk(Vector2(0.12, 0.514), Vector2(0.28, 0.48), Vector2(0.39, 0.636), Vector2(0.53, 0.66), 15)
+	for i in krawedz.size():
+		krawedz[i] = p + ((krawedz[i] - os) * roz).rotated(kat)
+	var a: float = ile * otwarcie * (0.21 + 0.55 * oddech)
+	impasto(krawedz, wiel * 0.037, ton("8c291a", a), ton("f68537", a), ton("ffd889", a), 140 + kod, 1.63)
 
 
 ## Makowa straż. Pędy rozwijają się z wianka. Pąk ugina się pod ciężarem
@@ -396,7 +601,7 @@ func _straz() -> void:
 			continue
 		# Osobne płatki odsuwają się od dna kwiatu, ostatni z nich
 		# przegina się pod kroplą i zabiera pomarańczowe światło w dół.
-		olej(6, pak, wiel * Vector2((0.27 + 0.74 * kwiat) * (-1 if j == 2 else 1), 0.56 + 0.45 * kwiat), kat, ziel, Vector2(0.53, 0.47), ton("b98272").lerp(ton("ffe2b9"), kwiat))
+		_kielich(pak, wiel, kat, ziel, kwiat, traf, j)
 		for k in 3:
 			var krok: float = -1.45 + 1.67 * k + j * 0.58
 			var odst: Vector2 = Vector2.from_angle(krok + kat) * wiel * (0.105 + kwiat * 0.28)
@@ -439,6 +644,31 @@ func _straz() -> void:
 		olej(7, oko + Vector2(2, 3), Vector2(29, 13), 0.42, sen * 0.82, SRODEK, ton("d77862"))
 
 
+## Skręcone włókna powrozu. Trzy kosmyki przylegają do macierzystego
+## łuku. Na styku z tkaniną cień jest szerszy niż jasne przetarcie.
+func _predza(pts: PackedVector2Array, szer: float, ile: float, kod: int, nap: float) -> void:
+	if ile < 0.006:
+		return
+	var cien := PackedVector2Array()
+	var p := PackedVector2Array()
+	var n: int = pts.size() - 1
+	for i in range(n + 1):
+		var q: float = float(i) / n
+		cien.append(pts[i] + Vector2(1.0, 3.2 + sin(PI * q) * 2.8 - 1.7 * nap))
+	impasto(cien, szer * 1.24, ton("250e19", 0.27 * ile), ton("1a0917", 0.48 * ile), ton("3a171e", 0.4 * ile), 631 + kod, 0.33)
+	impasto(pts, szer, ton("360f1d", ile), ton("a62f26", ile), ton("e67949", ile), 235 + 11 * kod, 2.2)
+	for j in 3:
+		p.clear()
+		for i in range(n + 1):
+			var q: float = float(i) / n
+			var os: Vector2 = pts[maxi(0, i - 1)].direction_to(pts[mini(n, i + 1)]).orthogonal()
+			var faza: float = 68 * q + 1.45 * sin(q * 7.3 + kod) + j * 2.01 + nap * 1.15
+			var nacisk: float = sin(q * PI) * (0.25 + 0.07 * sin(q * 16.3 + kod))
+			p.append(pts[i] + os * szer * nacisk * sin(faza))
+		var a: float = ile * (0.46 + 0.18 * nap)
+		impasto(p, 3.1 + 0.28 * j, ton("53141e", a), ton("b33424", a), ton("ffc77c", a), 234 + 5 * kod + j, 2.39)
+
+
 ## Ostatni pokos. Po szarpnięciu z węzła na sukni wypada koniec
 ## sznura. Łączy się ze skibą. Przed ciałem splata się dopiero po
 ## zamknięciu drugiej części snopa za plecami Guślarza.
@@ -469,7 +699,10 @@ func _pokos() -> void:
 			if a < 0.003:
 				continue
 			var wyrwa: float = 108 + 122 * r(i + 633)
-			olej(7, p, Vector2(wyrwa, 73 * q), -0.19 * cos(t * 9), a, SRODEK, ton("aa785b"), 4)
+			blask(p + Vector2(-4, 9), wyrwa * 0.58, 28 * q, ton("1a0e19", a * 0.61))
+			var bok: float = -1 if r(i + 641) < 0.39 else 1
+			var ziemisty: Color = ton("845d54").lerp(ton("c88a5c"), 0.15 + 0.61 * r(i + 419) + 0.19 * puls(at + 3, 5))
+			olej(7, p, Vector2(wyrwa * bok, (56 + 27 * r(i + 91)) * q), -0.19 * cos(t * 9), a, SRODEK, ziemisty, 4)
 			var wzlot: float = u(at - 2, at + 44)
 			olej(8, p + Vector2(-107 * wzlot, -119 * sin(PI * wzlot) * r(179 + i)), Vector2(77, 102) * q, 7 * wzlot - i, a * sin(wzlot * PI), SRODEK, ton("d2a35c"))
 	else:
@@ -499,7 +732,7 @@ func _pokos() -> void:
 		var ramie: Vector2 = korzen.lerp(pasmo, wzrost)
 		var forma: PackedVector2Array = _luk(korzen, korzen.lerp(ramie, 0.56) + Vector2(19 * sin(i), 21), ramie, droga, 16)
 		impasto(forma, 13 + b * 9, ton("5b2e1d", zboze), ton("b4773e", zboze), ton("f9ce82", zboze), j, 1.6)
-		olej_po_linii(8 if i % 3 else 2, forma, bok * (81 + 64 * b), zboze * wzrost, false, ton("e5c597" if przod else "bf9069"))
+		_klos(8 if i % 3 else 2, forma, bok * (81 + 64 * b), zboze * wzrost, ton("e5c597" if przod else "bf9069"), j)
 		olej(1 if i % 3 else 5, droga, Vector2(63 * bok, 119) * wzrost, bok * (0.43 + 0.28 * b + 0.75 * luz), zboze, Vector2(0.11, 0.9), ton("f2bb6f"))
 	for i in 3:
 		var at: float = h1 + 18 * i
@@ -513,12 +746,13 @@ func _pokos() -> void:
 		var s: float = 1.0 if przod else -1.0
 		var p: Vector2 = cel + Vector2(-szer, 14 * cos(i))
 		var kon: Vector2 = cel + Vector2(szer, -26 * sin(i * 3.73))
-		var pts: PackedVector2Array = _luk(p, cel + Vector2(-szer * 0.52, s * 44 + 167 * (1 - nap)), cel + Vector2(szer * 0.47, 21 * s + 87 * luz), kon, 23)
+		var pts: PackedVector2Array = _luk(p, cel + Vector2(-szer * 0.52, s * 44 + 167 * (1 - nap)), cel + Vector2(szer * 0.47, 21 * s + 87 * luz), kon, 68)
 		var a: float = nap * e(286, 255)
-		impasto(pts, 18 - 2 * i, ton("360f1d", a), ton("a62f26", a), ton("e67949", a), 235 + 11 * i, 2.2)
+		_predza(pts, 18 - 2 * i, a, i, nap)
 		if not przod:
 			continue
-		var supelek: Vector2 = pts[7 + i * 3]
+		var supelek: Vector2 = pts[roundi((7 + i * 3) * 68.0 / 23)]
+		blask(supelek + Vector2(-4, 7), 44, 37, ton("290f21", 0.84 * a))
 		olej(9, supelek, Vector2(91 + i * 21, 94 + i * 12) * nap, 0.26 - i * 0.57 + 0.06 * sin(f * 0.18), a, Vector2(0.48, 0.38))
 		blask(supelek, 134, 64, ton("ffac60", 0.81 * puls(at + 1, 5)))
 		for k in 18:

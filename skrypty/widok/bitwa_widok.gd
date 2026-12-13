@@ -3,11 +3,17 @@ extends Node2D
 ## z pola bitwy do zbliżenia i z powrotem. Zasady liczy Bitwa.
 
 signal koniec(wynik: String)
+signal pauza
+signal koniec_rytualu
+signal otworz_probe
 
-const Pole = preload("res://skrypty/widok/pole.gd")
-const Zblizenie = preload("res://skrypty/widok/zblizenie.gd")
-const Hud = preload("res://skrypty/widok/hud.gd")
+const Pole = preload("res://skrypty/widok/t155/pole_t155.gd")
+const Zblizenie = preload("res://f01/zblizenie_f01.gd")
+const CzaryF01 = preload("res://teatr/warianty.gd")
+const Hud = preload("res://skrypty/widok/t155/hud_t155.gd")
 const Dzwieki = preload("res://skrypty/widok/dzwieki.gd")
+const ModelF01 = preload("res://f01/bitwa_probna.gd")
+const SesjaF01 = preload("res://f01/proba_gry.gd")
 
 var bitwa: Bitwa
 var wyprawa: Wyprawa
@@ -26,7 +32,13 @@ var wybrany_nr := 0
 var przedmiot_do_uzycia := -1
 var autopilot := false
 var auto_ocena := "perfect"
-var _start_us := 0
+var _zegar := SesjaF01.Zegar.new()
+var tempo := 1.0
+var _zamrozony := false
+var _ostatni_cel: Jednostka
+var _pomiar := Label.new()
+var czeka_proba := false
+var trening := 0
 var _koniec_ms := 0.0
 var _czas := 0.0
 var _kamera := Node2D.new()
@@ -35,6 +47,7 @@ func _ready() -> void:
 	add_child(_kamera)
 	pole = Pole.new()
 	_kamera.add_child(pole)
+	preload("res://teatr/slady_pola.gd").new().podlacz(pole)
 	zblizenie = Zblizenie.new()
 	zblizenie.visible = false
 	add_child(zblizenie)
@@ -44,6 +57,9 @@ func _ready() -> void:
 	nakladki.add_child(nakladka_pola)
 	hud = Hud.new()
 	nakladki.add_child(hud)
+	hud.powiaz_pole(pole)
+	hud.belka.pauza.connect(pauza.emit)
+	hud.belka.proba.connect(otworz_probe.emit)
 	zaslona.color = Color(0.02, 0.015, 0.01, 0)
 	zaslona.set_anchors_preset(Control.PRESET_FULL_RECT)
 	zaslona.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -57,28 +73,82 @@ func _ready() -> void:
 	hud.czar_wybrany.connect(_wybierz_czar)
 	hud.obrona_wybrana.connect(_wybierz_obrone)
 	hud.przedmiot_wybrany.connect(_wybierz_przedmiot)
+	for panel: Control in [hud.karta, hud.dziennik]:
+		panel.visibility_changed.connect(_okno.bind(panel))
+	_pomiar.add_theme_font_override("font", Styl.sans(true))
+	_pomiar.add_theme_font_size_override("font_size", 15)
+	_pomiar.add_theme_color_override("font_color", Styl.PAPIER)
+	_pomiar.add_theme_constant_override("outline_size", 5)
+	_pomiar.position = Vector2(22, 202)
+	_pomiar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pomiar.hide()
+	nakladki.add_child(_pomiar)
 
-func rozpocznij(w: Wyprawa) -> void:
+func _okno(panel: Control) -> void:
+	if is_inside_tree() and hud.is_visible_in_tree() and stan in ["wybor_czaru", "wybor_celu", "wybor_obrony"]:
+		dzwieki.ui("otworz" if panel.visible else "zamknij")
+
+func rozpocznij(w: Wyprawa, gotowa: ModelF01 = null) -> void:
 	wyprawa = w
-	bitwa = w.nowa_walka()
+	bitwa = w.nowa_walka() if gotowa == null else gotowa
 	dzwieki.scena("walka", w.pokoj)
 	pole.ustaw(bitwa, w.pokoj, nakladka_pola)
+	preload("res://skrypty/szlak_t155/szlak.gd").podlacz(self, pole, zblizenie, w.pokoj)
 	hud.ustaw(bitwa, w)
-	bitwa.rozpocznij()
+	if gotowa == null:
+		tempo = Ustawienia.tempo_rytualow
+		var przed: Dictionary = dzwieki.migawka(bitwa)
+		bitwa.rozpocznij()
+		dzwieki.poczatek_walki(przed)
+	else:
+		tempo = gotowa.tempo
+		hud.belka.tryb_proby = true
 	pole.odswiez()
 	hud.odswiez()
 	hud.pokaz_bohatera(null, false)
 	zaslona.color.a = 1.0
 	var tw := create_tween()
-	tw.tween_property(zaslona, "color:a", 0.0, 0.6)
+	tw.tween_property(zaslona, "color:a", 0.0, 0.55 if gotowa == null else 0.2)
 	await tw.finished
-	hud.baner_pokaz("Pokój %d · %s" % [w.pokoj, w.nazwa_pokoju()], Styl.ZLOTO, 1.4)
-	await get_tree().create_timer(1.2).timeout
+	if gotowa == null:
+		hud.baner_pokaz("Pokój %d · %s" % [w.pokoj, w.nazwa_pokoju()], Styl.ZLOTO, 1.05)
+		await create_tween().tween_interval(0.85).finished
 	_tura()
+
+## Tweeny są związane z widokiem, więc wyłączenie jego przetwarzania
+## wstrzymuje też przejścia, autopilota i zapowiedzi między turami.
+func zatrzymaj(wstrzymaj: bool) -> void:
+	if _zamrozony == wstrzymaj:
+		return
+	_zamrozony = wstrzymaj
+	dzwieki.pauza(wstrzymaj)
+	if stan == "zblizenie":
+		_zegar.zmien(Time.get_ticks_usec(), 0.0 if wstrzymaj else tempo)
+	process_mode = PROCESS_MODE_DISABLED if wstrzymaj else PROCESS_MODE_INHERIT
+	if wstrzymaj:
+		hud.opis.hide()
+
+func ustaw_tempo(mnoznik: float) -> void:
+	tempo = clampf(mnoznik, 0.25, 2.0)
+	if stan == "zblizenie" and not _zamrozony:
+		_zegar.zmien(Time.get_ticks_usec(), tempo)
+
+func przerwij() -> void:
+	dzwieki.anuluj_akcje()
+	stan = "koniec"
+	process_mode = PROCESS_MODE_DISABLED
+	nakladki.hide()
+	hide()
 
 # --------------------------------------------------------------- tury
 
 func _tura() -> void:
+	stan = "czekaj"
+	_ostatni_cel = null
+	wybrany_nr = 0
+	przedmiot_do_uzycia = -1
+	pole.zaznaczalne = []
+	pole.podswietlony = null
 	var w := bitwa.wynik()
 	if w != "":
 		_zakoncz_walke(w)
@@ -98,19 +168,19 @@ func _tura() -> void:
 	hud.odswiez()
 	if t.pominieta:
 		hud.baner_pokaz("%s traci turę · %s" % [aktywny.nazwa(), t.powod], Color("#c8a0e0"))
-		await get_tree().create_timer(1.1).timeout
+		hud.pokaz_bohatera(null, false)
+		await create_tween().tween_interval(1.1).finished
 		_tura()
 		return
 	if aktywny.bohater():
 		stan = "wybor_czaru"
 		hud.pokaz_bohatera(aktywny, true)
-		hud.podpowiedz_ustaw("Tura: %s · wybierz czar 1–5, przedmiot (Z–N) albo kartę postaci (Tab)" % aktywny.nazwa())
+		hud.podpowiedz_ustaw("Wybierz czar  1–5" + ("     ·     Przedmiot  Z–N" if not aktywny.przedmioty.is_empty() else ""))
 		if autopilot:
-			await get_tree().create_timer(0.3).timeout
-			var plan := bitwa.plan_si(aktywny)
-			_wybierz_czar(plan.nr)
-			await get_tree().create_timer(0.2).timeout
-			_klik_pola(plan.cel)
+			_tura_autopilota()
+		elif trening:
+			_wybierz_czar(trening)
+			hud.podpowiedz_ustaw("Trening    ·    Enter lub kliknij cel    ·    Esc cofa wybór")
 	else:
 		stan = "czekaj"
 		hud.pokaz_bohatera(null, false)
@@ -122,16 +192,14 @@ func _tura() -> void:
 		pole.zaznaczalne = [z.cel]
 		pole.podswietlony = z.cel
 		hud.baner_pokaz("%s: %s → %s" % [aktywny.nazwa(), bitwa.czary(aktywny)[z.nr - 1].nazwa, z.cel.nazwa()], Color("#f0b080"), 0.9)
-		await get_tree().create_timer(0.9).timeout
+		await create_tween().tween_interval(0.65).finished
 		akcja = bitwa.start_czaru(aktywny, z.nr, z.cel)
 		stan = "wybor_obrony"
 		hud.pokaz_bohatera(z.cel, false)
 		hud.pokaz_obrone(akcja)
-		hud.podpowiedz_ustaw("Obrona: Q — czar obronny, E — unik")
+		hud.podpowiedz_ustaw("Wybierz obronę     ·     Q lub E")
 		if autopilot:
-			await get_tree().create_timer(0.25).timeout
-			var opcje := bitwa.dostepne_obrony(z.cel)
-			_wybierz_obrone(opcje[0].obrona.id if opcje[0].powod == "" else "unik")
+			_tura_autopilota()
 
 func _wybierz_czar(nr: int) -> void:
 	if stan not in ["wybor_czaru", "wybor_celu"] or aktywny == null:
@@ -147,10 +215,10 @@ func _wybierz_czar(nr: int) -> void:
 	stan = "wybor_celu"
 	pole.zaznaczalne = bitwa.cele(aktywny)
 	var czar: Dictionary = bitwa.czary(aktywny)[nr - 1]
-	var zasieg := "Zwarcie sięga tylko pól przy środku" if aktywny.rola == "zwarcie" else "Dystans sięga każdego"
-	hud.podpowiedz_ustaw("%s · wybierz cel (klik, ←/→ i Enter) · %s · Esc cofa" % [czar.nazwa, zasieg])
+	hud.podpowiedz_ustaw("%s    ·    Wskaż cel    ·    ← → i Enter" % czar.nazwa)
 	if pole.zaznaczalne.size() > 0 and not pole.zaznaczalne.has(pole.podswietlony):
 		pole.podswietlony = pole.zaznaczalne[0]
+	_ostatni_cel = pole.podswietlony
 	dzwieki.ui("wybor_karty")
 
 func _wybierz_przedmiot(indeks: int) -> void:
@@ -173,8 +241,9 @@ func _wybierz_przedmiot(indeks: int) -> void:
 		hud.baner_pokaz("%s%s" % [wpis.nazwa, (" · " + txt) if txt != "" else ""], Color("#a0d0f0"), 0.9)
 		dzwieki.uzycie(wpis, przed, aktywny)
 		# Zużycie ostatniego ładunku może przesunąć indeks poprzednio wybranej rzeczy.
-		if przedmiot_do_uzycia >= 0:
+		if stan == "wybor_celu":
 			przedmiot_do_uzycia = -1
+			wybrany_nr = 0
 			stan = "wybor_czaru"
 			pole.zaznaczalne = []
 			hud.podpowiedz_ustaw("Tura: %s · wybierz czar 1–5" % aktywny.nazwa())
@@ -184,9 +253,13 @@ func _wybierz_przedmiot(indeks: int) -> void:
 		_po_przedmiocie()
 		return
 	przedmiot_do_uzycia = indeks
+	hud._wybrany_czar = 0
+	hud.odswiez()
 	stan = "wybor_celu"
 	pole.zaznaczalne = cele
 	pole.podswietlony = cele[0]
+	_ostatni_cel = cele[0]
+	dzwieki.ui("wybor_karty")
 	hud.podpowiedz_ustaw("%s · wybierz cel · Esc cofa" % wpis.nazwa)
 
 ## Przedmiot nie kończy tury, ale może zakończyć walkę (np. Sól gromnicza dobija).
@@ -196,9 +269,14 @@ func _po_przedmiocie() -> void:
 
 func _najechano(j: Jednostka) -> void:
 	if stan == "wybor_celu" and j != null and pole.zaznaczalne.has(j):
+		if _ostatni_cel != j:
+			dzwieki.ui("karta")
+			_ostatni_cel = j
 		pole.podswietlony = j
 
 func _klik_pola(j: Jednostka) -> void:
+	if hud.karta.visible or hud.dziennik.visible:
+		return
 	if stan == "wybor_celu" and pole.zaznaczalne.has(j):
 		if przedmiot_do_uzycia >= 0:
 			if bitwa.mozna_uzyc(aktywny, przedmiot_do_uzycia) != "" or not bitwa.cele_przedmiotu(aktywny, przedmiot_do_uzycia).has(j):
@@ -218,20 +296,26 @@ func _klik_pola(j: Jednostka) -> void:
 			pole.zaznaczalne = []
 			pole.odswiez()
 			hud.pokaz_bohatera(aktywny, true)
+			hud.podpowiedz_ustaw("Wybierz czar  1–5")
 			_po_przedmiocie()
 			return
 		pole.zaznaczalne = []
 		akcja = bitwa.start_czaru(aktywny, wybrany_nr, j)
 		_do_zblizenia()
-	elif stan in ["wybor_czaru", "czekaj", "wybor_obrony"] and j != null and Input.is_key_pressed(KEY_SHIFT):
+	elif stan in ["wybor_czaru", "wybor_obrony"] and j != null and Input.is_key_pressed(KEY_SHIFT):
 		hud.pokaz_karte(j)
 
 func _wybierz_obrone(id: String) -> void:
 	if stan != "wybor_obrony":
 		return
+	var powod := "Niedostępna obrona"
 	for o in bitwa.dostepne_obrony(akcja.cel):
-		if o.obrona.id == id and o.powod != "":
-			return
+		if o.obrona.id == id:
+			powod = o.powod
+	if powod != "":
+		dzwieki.ui("odmowa")
+		hud.baner_pokaz(powod, Styl.ZAR, 0.6)
+		return
 	bitwa.wybierz_obrone(akcja, id)
 	hud.ukryj_obrone()
 	pole.zaznaczalne = []
@@ -241,27 +325,32 @@ func _wybierz_obrone(id: String) -> void:
 
 func _do_zblizenia() -> void:
 	stan = "przejscie"
+	hud.zblizenie_start()
 	hud.podpowiedz_ustaw("")
 	var kto: Jednostka = akcja.kto
 	var cel: Jednostka = akcja.cel
 	var okn := bitwa.okna(akcja)
 	var klawisze: Array = akcja.czar.klawisze if akcja.atak else akcja.czar.klawisze_obrony
 	var lustro: bool = not akcja.atak and akcja.tryb == "unik" and bitwa.rng.randf() < 0.5
-	rytm = Rytm.new(akcja.czar.t, klawisze, akcja.atak, okn, auto_ocena if autopilot else "manual", lustro, okn.opanowanie)
+	var proba := bitwa as ModelF01
+	var tryb := proba.ocena if proba != null else (auto_ocena if autopilot else "manual")
+	rytm = Rytm.new(akcja.czar.t, klawisze, akcja.atak, okn, tryb, lustro, okn.opanowanie)
 	# Kamera najeżdża na parę, reszta pola gaśnie.
 	var srodek: Vector2 = (pole.pozycja(kto) + pole.pozycja(cel)) * 0.5 + Vector2(0, -130)
-	var s := 1.75
+	var s := 1.0 if Ustawienia.ogranicz_ruch else 1.6
 	var tw := create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	tw.tween_property(_kamera, "scale", Vector2.ONE * s, 0.55)
-	tw.tween_property(_kamera, "position", Vector2(800, 450) - srodek * s, 0.55)
+	tw.tween_property(_kamera, "position", Vector2.ZERO if Ustawienia.ogranicz_ruch else Vector2(800, 450) - srodek * s, 0.55)
 	for j in pole.aktorzy:
 		if j != kto and j != cel:
 			tw.tween_property(pole.aktorzy[j], "modulate:a", 0.0, 0.35)
+			tw.tween_property(pole.cienie[j], "modulate:a", 0.0, 0.35)
 	tw.tween_property(hud.dol, "modulate:a", 0.0, 0.3)
 	tw.tween_property(hud.gora, "modulate:a", 0.0, 0.3)
 	tw.tween_property(nakladka_pola, "modulate:a", 0.0, 0.3)
 	tw.tween_property(zaslona, "color:a", 1.0, 0.55)
 	dzwieki.ui("zmiana")
+	pole.set_process(false)
 	await tw.finished
 	zblizenie.przygotuj(akcja, rytm, wyprawa.pokoj, Ustawienia.jakosc_lekka)
 	pole.visible = false
@@ -269,16 +358,35 @@ func _do_zblizenia() -> void:
 	var tw2 := create_tween()
 	tw2.tween_property(zaslona, "color:a", 0.0, 0.35)
 	await tw2.finished
-	dzwieki.start_akcji(akcja, rytm, bitwa)
-	_start_us = Time.get_ticks_usec()
+	dzwieki.start_akcji(akcja, rytm, bitwa, tempo)
+	_zegar.start(Time.get_ticks_usec(), tempo)
 	_koniec_ms = 0.0
 	stan = "zblizenie"
 
 func _ms() -> float:
-	return (Time.get_ticks_usec() - _start_us) / 1000.0
+	return _zegar.ms(Time.get_ticks_usec())
+
+func pomiary() -> String:
+	var wpisy := PackedStringArray(["%d FPS  ·  ×%.2f  ·  Runda %d" % [Engine.get_frames_per_second(), tempo, bitwa.runda]])
+	if rytm != null:
+		if stan == "zblizenie":
+			wpisy.append("%d ms  ·  klatka %.1f / 288" % [_ms(), rytm.klatka(_ms())])
+		for w in rytm.wiersze:
+			if w != null:
+				wpisy.append("%s   %s   %+d ms" % [Rytm.etykieta(w.key), Styl.NAZWY_OCEN[w.grade], w.offset])
+		if akcja.has("widziane"):
+			wpisy.append("Kontakty %d / 3   ·   %d obr." % [akcja.widziane, akcja.obrazenia])
+	return "\n".join(wpisy)
 
 func _process(delta: float) -> void:
 	_czas += delta
+	_pomiar.visible = czeka_proba or (bitwa is ModelF01 and bitwa.pomiary)
+	if czeka_proba:
+		_pomiar.position = Vector2(24, 20)
+		_pomiar.text = "Pracownia otworzy się po rytuale  ·  F2 anuluje"
+	elif _pomiar.visible:
+		_pomiar.position = Vector2(18, 20) if stan == "zblizenie" else Vector2(400, 78)
+		_pomiar.text = pomiary() if stan == "zblizenie" else "%d FPS   ×%.2f" % [Engine.get_frames_per_second(), tempo]
 	if stan != "zblizenie":
 		return
 	var ms := _ms()
@@ -286,9 +394,10 @@ func _process(delta: float) -> void:
 	if akcja.atak and rytm.czeka_na_puszczenie(ms) and ms > rytm.czasy[3] + 2600.0:
 		rytm.wymus_puszczenie(ms)
 		dzwieki.po_limicie()
-	dzwieki.klatka(rytm, ms)
+	dzwieki.klatka(rytm, ms, tempo)
 	for w in rytm.zabierz_nowe():
 		zblizenie.znaki.ocena(w)
+		hud.ocen_gest(w)
 	var f := rytm.klatka(ms)
 	# Kontakty: w ataku według klatki, w obronie gdy ocena jest pewna.
 	var t: Array = akcja.czar.t
@@ -303,6 +412,7 @@ func _process(delta: float) -> void:
 			if not w.is_empty():
 				zblizenie.trafienie(i, w)
 				dzwieki.kontakt(akcja, w)
+	CzaryF01.po_kontaktach(bitwa, akcja, rytm.oceny)
 	zblizenie.klatka(minf(f, 288.0), ms, _czas)
 	if f >= 288.0 and akcja.widziane >= 3:
 		if _koniec_ms == 0.0:
@@ -312,15 +422,20 @@ func _process(delta: float) -> void:
 
 func _z_powrotem() -> void:
 	stan = "przejscie"
-	var podsumowanie := bitwa.zakoncz(akcja, rytm.oceny)
+	var podsumowanie := CzaryF01.podsumowanie(bitwa, akcja, rytm.oceny)
 	dzwieki.koniec_akcji(akcja)
+	koniec_rytualu.emit()
 	var tw := create_tween()
 	tw.tween_property(zaslona, "color:a", 1.0, 0.3)
 	await tw.finished
 	zblizenie.visible = false
+	for plotno: SubViewport in zblizenie.obraz.plotna:
+		plotno.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	pole.visible = true
+	pole.set_process(true)
 	for j in pole.aktorzy:
 		pole.aktorzy[j].modulate.a = 1.0 if j.zyje() else pole.aktorzy[j].modulate.a
+		pole.cienie[j].modulate.a = pole.aktorzy[j].modulate.a
 	_kamera.scale = Vector2.ONE
 	_kamera.position = Vector2.ZERO
 	pole.odswiez()
@@ -332,7 +447,7 @@ func _z_powrotem() -> void:
 	tw2.tween_property(nakladka_pola, "modulate:a", 1.0, 0.4)
 	await tw2.finished
 	hud.podpowiedz_ustaw(podsumowanie)
-	await get_tree().create_timer(0.35).timeout
+	await create_tween().tween_interval(0.75).finished
 	_tura()
 
 func _zakoncz_walke(w: String) -> void:
@@ -346,12 +461,31 @@ func _zakoncz_walke(w: String) -> void:
 	else:
 		hud.baner_pokaz("Drużyna poległa", Styl.KREW, 1.6)
 		dzwieki.scena("przegrana", wyprawa.pokoj)
-	await get_tree().create_timer(2.2).timeout
+	await create_tween().tween_interval(1.8).finished
 	koniec.emit(w)
 
 # --------------------------------------------------------------- wejście
 
 func _input(e: InputEvent) -> void:
+	if _zamrozony or is_queued_for_deletion():
+		return
+	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
+		if hud.karta.visible or hud.dziennik.visible:
+			hud.karta.hide()
+			hud.dziennik.hide()
+		elif stan == "wybor_celu":
+			dzwieki.ui("cofnij")
+			stan = "wybor_czaru"
+			wybrany_nr = 0
+			przedmiot_do_uzycia = -1
+			hud._wybrany_czar = 0
+			pole.zaznaczalne = []
+			hud.odswiez()
+			hud.podpowiedz_ustaw("Wybierz czar  1–5")
+		else:
+			pauza.emit()
+		return
 	if stan == "zblizenie" and e is InputEventKey and not e.echo:
 		var k := _klawisz(e as InputEventKey)
 		if k != "":
@@ -363,23 +497,16 @@ func _input(e: InputEvent) -> void:
 	if not (e is InputEventKey and e.pressed and not e.echo):
 		return
 	var kod: Key = (e as InputEventKey).physical_keycode
+	if kod not in [KEY_TAB, KEY_L] and (hud.karta.visible or hud.dziennik.visible):
+		return
+	if stan not in ["wybor_czaru","wybor_celu","wybor_obrony"]:
+		return
 	match kod:
 		KEY_TAB:
-			hud.przelacz_karte(pole.podswietlony if pole.podswietlony != null and stan != "wybor_czaru" else (aktywny if aktywny and aktywny.bohater() else pole.podswietlony))
+			hud.przelacz_karte(pole.podswietlony if pole.podswietlony != null else hud.bohater)
+			get_viewport().set_input_as_handled()
 		KEY_L:
 			hud.dziennik.visible = not hud.dziennik.visible
-		KEY_ESCAPE:
-			if stan == "wybor_celu":
-				dzwieki.ui("cofnij")
-				stan = "wybor_czaru"
-				wybrany_nr = 0
-				przedmiot_do_uzycia = -1
-				hud._wybrany_czar = 0
-				pole.zaznaczalne = []
-				hud.odswiez()
-				hud.podpowiedz_ustaw("Tura: %s · wybierz czar 1–5" % aktywny.nazwa())
-			elif hud.karta.visible:
-				hud.karta.visible = false
 		KEY_1, KEY_2, KEY_3, KEY_4, KEY_5:
 			_wybierz_czar(int(kod - KEY_0))
 		KEY_Z, KEY_X, KEY_C, KEY_V, KEY_B, KEY_N:
@@ -397,22 +524,30 @@ func _input(e: InputEvent) -> void:
 				lista.sort_custom(func(a: Jednostka, b: Jednostka) -> bool: return pole.pozycja(a).x < pole.pozycja(b).x)
 				var i := lista.find(pole.podswietlony)
 				i = (i + (1 if kod == KEY_RIGHT else -1) + lista.size()) % lista.size()
-				pole.podswietlony = lista[i]
+				_najechano(lista[i])
 		KEY_ENTER, KEY_KP_ENTER:
-			if stan == "wybor_celu" and pole.podswietlony != null:
-				_klik_pola(pole.podswietlony)
-		KEY_F2:
-			autopilot = not autopilot
-			hud.baner_pokaz("Autopilot: %s" % ("włączony" if autopilot else "wyłączony"), Styl.POPIOL, 0.8)
-			if autopilot and stan == "wybor_czaru":
-				_tura_autopilota()
-			elif autopilot and stan == "wybor_obrony":
-				_wybierz_obrone("unik")
+			if stan == "wybor_celu" and _ostatni_cel != null:
+				_klik_pola(_ostatni_cel)
+				get_viewport().set_input_as_handled()
 
 func _tura_autopilota() -> void:
-	var plan := bitwa.plan_si(aktywny)
-	_wybierz_czar(plan.nr)
-	_klik_pola(plan.cel)
+	var jednostka := aktywny
+	await create_tween().tween_interval(0.48).finished
+	if not autopilot or jednostka != aktywny:
+		return
+	if stan == "wybor_obrony":
+		var opcje := bitwa.dostepne_obrony(akcja.cel)
+		_wybierz_obrone(opcje[0].obrona.id if opcje[0].powod == "" else "unik")
+	elif stan == "wybor_czaru":
+		var plan := bitwa.plan_si(aktywny)
+		if plan.is_empty():
+			return
+		_wybierz_czar(plan.nr)
+		await create_tween().tween_interval(0.35).finished
+		if autopilot and stan == "wybor_celu" and wybrany_nr == plan.nr and przedmiot_do_uzycia < 0:
+			_klik_pola(plan.cel)
+	elif stan == "wybor_celu" and pole.podswietlony != null:
+		_klik_pola(pole.podswietlony)
 
 func _klawisz(e: InputEventKey) -> String:
 	match e.physical_keycode:

@@ -289,6 +289,7 @@ def main():
     wynik = []
     for w in KATALOG:
         w = dict(w)
+        w["ikona"] = "res://zasoby/ikony/przedmioty/%s.webp" % w["id"]
         w["opis"] = opis(w)
         wynik.append(w)
     linie = ",\n ".join(json.dumps(w, ensure_ascii=False) for w in wynik)

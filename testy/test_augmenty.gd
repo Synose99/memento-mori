@@ -4,7 +4,8 @@ extends "res://testy/przypadek.gd"
 ## bez augmentu i z nim. Miara rośnie, gdy drużynie idzie lepiej, więc
 ## wynik z augmentem musi być wyższy. Nowy augment bez scenariusza oblewa test.
 
-const ATLASY := ["dary", "atrybuty", "przedmioty", "szeptucha", "guslarz", "bartnik", "strazniczka"]
+const ATLASY := ["dary", "atrybuty", "przedmioty", "szeptucha", "guslarz", "bartnik", "strazniczka",
+	"augmenty_1", "augmenty_2", "augmenty_3", "augmenty_4", "augmenty_5", "augmenty_6", "augmenty_7"]
 
 var b: Bitwa
 var sz: Jednostka   # Szeptucha, pole 0
@@ -299,3 +300,28 @@ func test_wybrany_augment_nie_wraca() -> void:
 	for k in range(40):
 		for a in w.oferta_augmentow():
 			sprawdz(a.id != pierwszy.id, "wybrany augment wrócił do oferty")
+
+func test_wlasne_ikony_augmentow_t155() -> void:
+	Katalog.wczytaj()
+	var przypisania := {}
+	var arkusze := {}
+	for id in Katalog.augmenty:
+		var klucz := String(Katalog.augmenty[id].ikona)
+		var ik := klucz.split(".")
+		if ik.size() != 2 or not ik[0].begins_with("augmenty_") or not ik[1].is_valid_int():
+			sprawdz(false, "Brak własnego pola T/155 dla " + id)
+			continue
+		var indeks := int(ik[1])
+		var limit := 4 if ik[0] == "augmenty_7" else 6
+		sprawdz(ik[0] in ATLASY and indeks >= 0 and indeks < limit, id + ": pole " + klucz)
+		var lokalizacja := "%s.%d" % [ik[0], indeks]
+		sprawdz(not przypisania.has(lokalizacja), id + ": powtórzone pole " + lokalizacja)
+		przypisania[lokalizacja] = true
+		if not arkusze.has(ik[0]):
+			var sciezka := "res://zasoby/ikony/%s.webp" % ik[0]
+			sprawdz(ResourceLoader.exists(sciezka), "Brak pliku " + sciezka)
+			if ResourceLoader.exists(sciezka):
+				var t := load(sciezka) as Texture2D
+				sprawdz(t != null and t.get_size() == Vector2(768, 512), "Wymiary atlasu " + ik[0])
+			arkusze[ik[0]] = true
+	sprawdz(przypisania.size() == 40 and arkusze.size() == 7, "Niepełny zestaw T/155")

@@ -40,7 +40,7 @@ func zdarzenie(z: String, ctx: Dictionary) -> void:
 		_akcja = ctx.akcja
 		_cele = _wybierz(ctx.bitwa, ctx.cel)
 		for j in _cele:
-			ctx.dodatkowe_cele.append({"cel": j, "udzial": float(p("udzial", 0.4))})
+			ctx.dodatkowe_cele.append({"cel": j, "udzial": float(p("udzial", 0.4)), "augment_f01": dane.id})
 	elif z == "stan_nalozony" and p("kopiuj_stan", false) and ctx.kto == wlasciciel \
 			and is_same(ctx.akcja, _akcja) and ctx.cel == _akcja.get("cel"):
 		for j in _cele:

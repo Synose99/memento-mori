@@ -5,7 +5,9 @@ var glosnosc := 0.8
 var miks := {"muzyka": 0.76, "otoczenie": 0.85, "efekty": 0.92, "qte": 1.0, "lagodna_gora": false}
 var pelny_ekran := false
 var jakosc_lekka := false
-var szybkosc_wrogow := 1.0
+var stale_znaki := false
+var ogranicz_ruch := false
+var tempo_rytualow := 1.0
 var pomoc_rytmu := true
 
 func _ready() -> void:
@@ -16,7 +18,10 @@ func _ready() -> void:
 			miks[klucz] = c.get_value("dzwiek", klucz, miks[klucz])
 		pelny_ekran = c.get_value("obraz", "pelny_ekran", pelny_ekran)
 		jakosc_lekka = c.get_value("obraz", "jakosc_lekka", jakosc_lekka)
+		stale_znaki = c.get_value("gra", "stale_znaki", stale_znaki)
+		ogranicz_ruch = c.get_value("obraz", "ogranicz_ruch", ogranicz_ruch)
 		pomoc_rytmu = c.get_value("gra", "pomoc_rytmu", pomoc_rytmu)
+		tempo_rytualow = clampf(c.get_value("gra", "tempo_rytualow", 1.0), .5, 2.0)
 	zastosuj()
 
 func zastosuj() -> void:
@@ -31,6 +36,9 @@ func zapisz() -> void:
 		c.set_value("dzwiek", klucz, miks[klucz])
 	c.set_value("obraz", "pelny_ekran", pelny_ekran)
 	c.set_value("obraz", "jakosc_lekka", jakosc_lekka)
+	c.set_value("gra", "stale_znaki", stale_znaki)
+	c.set_value("obraz", "ogranicz_ruch", ogranicz_ruch)
 	c.set_value("gra", "pomoc_rytmu", pomoc_rytmu)
+	c.set_value("gra", "tempo_rytualow", tempo_rytualow)
 	c.save(PLIK)
 	zastosuj()

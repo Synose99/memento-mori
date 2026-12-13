@@ -6,6 +6,9 @@ func _ready() -> void:
 	super()
 	ustaw_miks(Ustawienia.miks)
 
+func poczatek_walki(przed: Dictionary) -> void:
+	_poza_czarem(przed)
+
 func ustaw_poziom(klucz: String, wartosc: Variant) -> void:
 	Ustawienia.miks[klucz] = wartosc
 	ustaw_miks(Ustawienia.miks)
@@ -34,7 +37,7 @@ func opcje(kolumna: VBoxContainer) -> void:
 			procent.text = "%d%%" % roundi(x * 100)
 			ustaw_poziom(klucz, x))
 		kolumna.add_child(rzad)
-	var filtr := CheckButton.new()
+	var filtr := CheckBox.new()
 	filtr.text = "Złagodź ostre dźwięki"
 	filtr.button_pressed = bool(Ustawienia.miks.lagodna_gora)
 	filtr.toggled.connect(func(on: bool) -> void: ustaw_poziom("lagodna_gora", on))

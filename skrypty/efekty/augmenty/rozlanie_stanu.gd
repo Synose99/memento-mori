@@ -16,6 +16,8 @@ func zdarzenie(z: String, ctx: Dictionary) -> void:
 		if oceny.size() < 2 or oceny[1] != "perfect":
 			return
 	var b := bitwa_z(ctx)
+	ctx.akcja.sasiedzi_f01 = []
 	for s in b.sasiedzi(ctx.cel):
 		if b.sprobuj_stan(wlasciciel, s, ctx.stan):
+			ctx.akcja.sasiedzi_f01.append(s.get_instance_id())
 			ctx.akcja.stany.append(Katalog.stan(ctx.stan).nazwa + " · " + s.nazwa())

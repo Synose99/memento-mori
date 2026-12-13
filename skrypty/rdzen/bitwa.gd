@@ -261,7 +261,11 @@ func dostepne_obrony(j: Jednostka) -> Array:
 		if j.stany.has("paraliz"): powod = "Paraliż"
 		elif j.sk < float(wl.koszt): powod = "Za mało skupienia"
 		lista.append({"obrona": wl, "powod": powod})
-	lista.append({"obrona": Katalog.obrony.unik, "powod": "Więzy" if j.stany.has("wiezy") else ""})
+	# Więzy oraz wyczerpane skupienie mogły pozostawić gracza bez żadnej
+	# legalnej decyzji. W tej jednej sytuacji można jeszcze próbować uniku.
+	var zwiazany := j.stany.has("wiezy")
+	var awaryjny: bool = zwiazany and (lista.is_empty() or lista[0].powod != "")
+	lista.append({"obrona": Katalog.obrony.unik, "powod": "Więzy" if zwiazany and not awaryjny else "", "awaryjny": awaryjny})
 	return lista
 
 func wybierz_obrone(akcja: Dictionary, id_obrony: String) -> void:
@@ -495,6 +499,7 @@ func _nadaj_stan(akcja: Dictionary, sila: float) -> void:
 		return
 	var tury := (2 if k in STANY_OBRONNE else 1) + int(akcja.get("stan_tury", 0))
 	if sprobuj_stan(kto, cel, k, tury, akcja):
+		akcja.stan_f01 = k
 		akcja.stany.append(Katalog.stan(k).nazwa)
 	else:
 		akcja.stany.append("Odparto stan")
@@ -567,7 +572,7 @@ func zakoncz(akcja: Dictionary, oceny: Array) -> String:
 		var trzy := oceny.size() == 3 and oceny.all(func(o: Variant) -> bool: return o == "perfect")
 		var o: Dictionary = akcja.obrona
 		if akcja.tryb == "obrona" and trzy and o.has("trzy_perfect_stan") and kto.zyje():
-			kto.stany[o.trzy_perfect_stan] = 1
+			akcja.po_obronie_f01 = o.trzy_perfect_stan
 			akcja.stany.append(Katalog.stan(o.trzy_perfect_stan).nazwa + " napastnika")
 		_emituj("obrona_po", {"akcja": akcja, "kto": kto, "cel": cel, "oceny": oceny, "odparte": akcja.odparte}, cel)
 	kto.odnowienia[akcja.nr] = int(czar.odnowienie)
@@ -576,6 +581,9 @@ func zakoncz(akcja: Dictionary, oceny: Array) -> String:
 			kto.stany.erase(k)
 	_starzej(kto, false)
 	_starzej(cel, true)
+	# Nowy stan obowiązuje od następnej akcji, po wygaśnięciu poprzedniego.
+	if akcja.has("po_obronie_f01") and kto.zyje():
+		kto.stany[akcja.po_obronie_f01] = 1
 	_emituj("czar_po", {"akcja": akcja, "kto": kto, "oceny": oceny, "moc": 1.0, "obrazenia": akcja.obrazenia}, kto)
 	var czesci: Array[String] = ["%d obrażeń" % roundi(akcja.obrazenia)]
 	if akcja.oslona > 0: czesci.append("+%d osłony" % roundi(akcja.oslona))

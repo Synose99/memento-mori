@@ -50,8 +50,19 @@ func pszczola(p:Vector2,vel:Vector2,s:float,i:int,a:float) -> void:
 	if s>6.:
 		var dl:=Vector2(2.6*bok,2.1+.4*lot)*s
 		olej(1,p,dl,k+.26*bok,a,Vector2(.5,.55),Color(.89,.84,.83))
-		var punkt:=p+Vector2(.07*bok,-.12)*s
-		plama(punkt+Vector2(-.44*bok,-.63)*s,s*.81,s*.20,ton("e9dbc6",.54*a),k+bok*(.71+.45*lot))
+		var punkt:=p+(Vector2(.07*bok,-.12)*s).rotated(k)
+		var kat:=k+bok*(.71+.45*lot)
+		var koncowka:=punkt-Vector2.from_angle(kat)*bok*s*(1.07+.19*lot)
+		var grzbiet:=(koncowka-punkt).orthogonal()*.13*bok
+		var skrzydlo:=PackedVector2Array([punkt,punkt.lerp(koncowka,.28)+grzbiet*.4,punkt.lerp(koncowka,.66)+grzbiet,koncowka])
+		impasto(skrzydlo,s*.35,ton("8c7977",a*.23),ton("dcc6b1",a*.48),ton("fff2cb",a*.77),i,.84)
+		slad(punkt+grzbiet*.26,koncowka,.055*s,ton("fff3cc",a*.66),i)
+		var odblysk:=p+Vector2(.545*bok,-.13).rotated(k)*s
+		plama(odblysk,s*.104,s*.09,ton("e5d7af",a*(.74+.21*lot)),k)
+		if s>13.:
+			slad(punkt,koncowka+grzbiet*1.6,s*.11,ton("f4dbae",a*.36*(1.-absf(lot))),i+2)
+			var pytek:=p+Vector2(-.19*bok,.41).rotated(k)*s
+			plama(pytek,.16*s,.091*s,ton("f7ad43",.73*a),k-.69*bok)
 	else:
 		plama(p,s,s*.49,ton("271b19",a),k)
 		plama(p-vel.normalized()*.17*s,s*.28,s*.47,ton("df9a41",a),k)
@@ -165,7 +176,14 @@ func zasklep() -> void:
 			p+=Vector2(-150+347*r(k+11),-283*r(k+53))*wykrusz+Vector2(0,413*wykrusz*wykrusz)
 			p.y=minf(p.y,737.+14*r(k))
 			var promien:float=(91.+33*r(k))*(1.-.62*wykrusz)*rise
-			olej(2 if n in [2,3] else 3,p,Vector2(promien*(1.-imp*.33),promien*(.86+.25*r(k+27))),-.48+r(k)*.76+wykrusz*8.,al,Vector2(.5,.5),kora(13+k))
+			var romb:=Vector2(promien*(1.-imp*.33),promien*(.86+.25*r(k+27)))
+			var skos:=-.48+r(k)*.76+wykrusz*8.
+			var caly:=n in [2,3]
+			if wykrusz>.001:
+				var h:=maxf(0.,748.-p.y)
+				blask(Vector2(p.x,748.),.47*promien,7.,ton("180f12",al*.77*exp(-.009*h)))
+			olej(2 if caly else 3,p,romb,skos,al,Vector2(.5,.5),kora(13+k))
+			_scianka(p,romb,skos,caly,k,al,imp)
 			if n%3==0:
 				var sznur:=w(chwyt+j*13,wyrzut+j*7,at+4,at+17)
 				olej(4,p+Vector2(-22,18),Vector2(39.,92+27*sin(f*.117+k)),.13*sin(f*.094),sznur,Vector2(.5,.0))
@@ -238,6 +256,7 @@ func spadz() -> void:
 			l.append(poczatek.lerp(zwrot,x)+off*(1.-.68*napiecie))
 		impasto(l,37+11*r(j+29),ton(C,lep),ton(O,lep),ton(J,lep),j+3,1.47)
 		olej_po_linii(4,l,-113.,lep*.84,false,Color(1,.93,.8))
+		_zyla(l,33.,lep,j+3)
 		var pel:=1.+.2*sin(f*.14+j)
 		olej(5,zwrot,Vector2(116,73*pel),j*.47,lep*.87)
 		for k in range(4):
@@ -259,13 +278,20 @@ func spadz() -> void:
 			p.y=minf(745.+sin(q*13)*12.,p.y)
 			sznur.append(p)
 		var przerwij:=smoothstep(at+2,at+18,f)
-		var prog:=clampi(18-int(16.*przerwij),2,18)
-		var wolny:=sznur.slice(0,prog+1)
-		var powrot:=sznur.slice(18+int(15*przerwij),37)
-		wolny[wolny.size()-1].y+=przerwij*88.
-		powrot[0].y+=przerwij*59.
+		var wolny:=PackedVector2Array()
+		var powrot:=PackedVector2Array()
+		for n in range(19):
+			var t:=n/18.
+			var u1:=(18.-16.*przerwij)*t
+			var u2:=36.-(18.-15.*przerwij)*(1.-t)
+			var a1:=mini(35,int(u1))
+			var a2:=mini(35,int(u2))
+			wolny.append(sznur[a1].lerp(sznur[a1+1],u1-a1)+Vector2(0,88.*przerwij*pow(t,3.)))
+			powrot.append(sznur[a2].lerp(sznur[a2+1],u2-a2)+Vector2(0,59.*przerwij*pow(1.-t,3.)))
 		impasto(wolny,17.1-3.1*j,ton(C,al),ton("ad6223",al),ton(J,al),j*7,.86)
 		impasto(powrot,15.2+1.6*j,ton(C,al),ton("d78c37",al),ton(J,al),j+7,.86)
+		_zyla(wolny,17.1-3.1*j,al,j+7)
+		_zyla(powrot,15.2+1.6*j,al,j+17)
 		for gl in [wolny[wolny.size()-1],powrot[0]]:
 			olej(4,gl,Vector2(23.,26.+24.*przerwij),0.,al,Vector2(.5,.2))
 		for i in range(4):
@@ -327,11 +353,7 @@ func dymnica() -> void:
 		return
 	var zeby:=w(chwyt-12,wyrzut+9,h3+6,258)
 	# Potwór odnajduje kształt dzięki podwiniętym pasmom dymu. Podgardle wypuszcza żar.
-	var bestia:=PackedVector2Array()
-	for i in range(24):
-		var x:=i/23.
-		bestia.append(szczeka+Vector2((x-.5)*509.,(-18.+38*sin(x*5+.05*f))*sin(PI*x))*sila)
-	olej_po_linii(6,bestia,(404.+37*cos(f*.142)-92.*skok)*sila,zeby)
+	_gardziel(szczeka,sila,skok,zeby)
 	blask(szczeka,226,164,ton("d46d38",zeby*.61))
 	for j in range(3):
 		var at:=h1+j*18.
@@ -346,6 +368,7 @@ func dymnica() -> void:
 	blask(cel,198,161,ton("edc598",.63*puls(h3,11)))
 
 func dlug() -> void:
+	var wzrost:=1.+.39*_brak()
 	var ch:=A("druga")
 	var drop:=A("dlon")
 	var tip:=B("dlon")
@@ -362,25 +385,35 @@ func dlug() -> void:
 			olej(9,p,Vector2(71+54*r(i),152*q),-.97+1.6*r(i+31),w(wyrzut+i*4,h2,h3+6,262)*.7,Vector2(.41,.89),kora(i))
 			blask(p,157,31,ton("df9a43",.62*puls(h3,7)))
 		return
-	olej(8,ch,Vector2(87,96)*a,-.25,a)
+	olej(8,ch,Vector2(87,96)*a*wzrost,-.25,a)
 	for i in range(29):
 		var q:=u(g2+r(i)*30,wyrzut+14*r(i))
 		sachar(tor(i,q,ch,drop),Vector2(43.,0),3+4*r(47+i),sin(q*PI),i)
 	for j in range(3):
 		var tr:=PackedVector2Array()
 		var prop:=e(wyrzut-18+j*8,h1+j*8)
-		for i in range(25):
-			var q:=i/24.*prop
+		for i in range(65):
+			var q:=i/64.*prop
 			tr.append(tor(j,q,drop,tip.lerp(bark,.44*j))+Vector2(-41,59*sin(6*q+j*2.6))*sin(q*PI))
 		var al:=w(wyrzut-24+j*8,wyrzut+j*7,h1+j*8,h1+19+j*8)
 		impasto(tr,15+j*6,ton(C,al),ton(O,al),ton(J,al),j,1.74)
-		olej(4,tr[24],Vector2(62,115),tr[22].direction_to(tr[24]).angle()-PI*.5,al)
+		_zyla(tr,15+j*6,al,j)
+		olej(4,tr[64],Vector2(62,115),tr[59].direction_to(tr[64]).angle()-PI*.5,al)
 	for i in range(6):
 		var q:=i/5.
 		var przyrost:=e(h1-14+22.*q,h2+6.*q)
 		var poj:=tip.lerp(bark,q)+Vector2(13*sin(6.7*i),15*sin(i*1.8))
 		var al:=przyrost*(1.-e(h3-1+5.*q,h3+14+8*q))
-		olej(8 if i%2 else 9,poj,Vector2(maxf(115.,zasieg*.62),93.+99*sin(q*PI))*przyrost,k-.47+.43*r(i),al,Vector2(.5,.5),kora(17+i))
+		olej(8 if i%2 else 9,poj,Vector2(maxf(115.,zasieg*.62),93.+99*sin(q*PI))*przyrost*wzrost,k-.47+.43*r(i),al,Vector2(.5,.5),kora(17+i))
+		var rozmiar:=Vector2(maxf(115.,zasieg*.62),93.+99*sin(q*PI))*przyrost*wzrost
+		var kat:=k-.47+.43*r(i)
+		var kafel:=w(h1-14+22.*q,h2+6.*q,h3-1+5.*q,h3+14+8*q)
+		for g in range(3):
+			var kr:=(.5+.5*sin(f*.14+i*4.+g))
+			var fr:=Vector2(-.28+.17*g,-.18+.25*g+.07*kr)
+			var wylot:=poj+(fr*rozmiar).rotated(kat)
+			var zarys:=Vector2(.13,-.17)*rozmiar
+			slad(wylot,wylot+zarys.rotated(kat),1.25+3.1*kr,ton("ffe693",kafel*kr*.85),g+i)
 		blask(poj,142,87,ton("ffb64c",al*.28*puls(h2+q*7.,8.)))
 	# Pęknięcie wewnątrz złoża wędruje od palców do barku, potem fala wraca do bartnika.
 	for j in range(3):
@@ -389,6 +422,7 @@ func dlug() -> void:
 			var q:=i/17.
 			var p:=tip.lerp(bark,q)+Vector2(-31+71*r(i+j),43.*sin(j*3.+q*10))*sin(PI*q)
 			var l:=w(h2+q*9,h3-3,h3+8,h3+12)
+			blask(last,13.+14.*r(i+31),7.,ton("ff981c",.62*l),last.direction_to(p).angle())
 			slad(last,p,5.,ton("642e16",l),i)
 			slad(last,p,2.,ton(J,l),i)
 			last=p
@@ -399,9 +433,370 @@ func dlug() -> void:
 		var cel:=ch.lerp(drop,.28*q)
 		var x:=tor(i%3,q,start,cel)+Vector2.from_angle(i*.98)*sin(PI*q)*(88+150*j)
 		var alpha:=w(h3-3,h3+3,243,281)*(1.-e(244+25*j,285))
-		var side:=15.+36.*r(i)
+		var side:=(15.+36.*r(i))*wzrost
 		olej(8 if i%3==0 else 9,x,Vector2(side*.74,side*1.39),i+q*11.,alpha,Vector2(.5,.5),kora(i))
 		if i%6==0:blask(x,103,74,ton("fca742",alpha*.32))
 	rozprysk(tip,h3,38,172.)
 	blask(tip,194,163,ton("fff0b0",puls(h3,5)*.81))
 	blask(A("piers"),162,221,ton("ffe598",w(235,249,258,287)*.71))
+
+# Osobne fałdy górnego i dolnego dymu. Obie wyrastają z jednego gardła.
+# Punkt środkowy i czas zwarcia są sterowane tą samą krzywą co wcześniej.
+func _gardziel(p:Vector2,sila:float,skok:float,al:float) -> void:
+	if al<.001:return
+	var wierz:=PackedVector2Array()
+	var barwy:=PackedColorArray()
+	var uv:=PackedVector2Array()
+	var wycinek:Rect2=_wycinki[36]
+	var atlas:Texture2D=_paleta[3]
+	var px:=atlas.get_size()
+	var zar:=.68*puls(h1+1,7)+.77*puls(h2+1,7)+puls(h3,8)
+	var wysokosc:=(404.+37*cos(f*.142)-92.*skok)*sila
+	for i in range(65):
+		var x:=i/64.
+		var grzbiet:=(-18.+38*sin(x*5+.05*f))*sin(PI*x)
+		var kark:=1.-smoothstep(.15,.83,x)
+		var pysk:=smoothstep(.42,.99,x)
+		for j in range(37):
+			var y:=j/36.
+			var dy:=y-.5
+			var podniebienie:=smoothstep(.38,.6,y)-.5
+			var zwiniecie:=(13.+5.*cos(.062*f))*kark
+			var pasmo:=sin(13.*y+x*4.-f*.066)*zwiniecie
+			var oddech:=sin(x*8.6+y*11.2-.061*f)*sin(x*PI)*7.
+			var dol:=(.36*skok+.13*zar)*pysk
+			var punkt:=Vector2((x-.5)*509.+pasmo+dy*(14.+16.*sin(.048*f+x*4.2)),grzbiet+oddech)
+			punkt.y-=podniebienie*93.*dol
+			punkt.x+=pysk*(17.*skok-8.*zar)*sin(PI*y)
+			wierz.append(p+punkt*sila+Vector2(0,dy*wysokosc))
+			var glebiej:=exp(-13.*(x-.63)*(x-.63)-18.*dy*dy)
+			var cieplo:=glebiej*(.18+.41*zar)
+			var cien:=.92+.094*sin(x*8.4+y*7.9+f*.045)
+			barwy.append(Color(cien+cieplo,cien+.61*cieplo,.98+.11*cieplo,al*(.96+.04*x)))
+			uv.append((wycinek.position+Vector2(x,y)*wycinek.size)/px)
+	_trasa(wierz,uv,barwy,65,37,atlas)
+	# Nitki gorącego powietrza urywają się jeszcze w gardle.
+	for i in range(9):
+		var z:=fposmod(.017*f+r(i+1003),1.)
+		var t:=p+Vector2(32.+103.*z,10.+sin(z*4.+i*2.7)*23.-z*23.)*sila
+		var ruch:=Vector2(7.+16.*r(i+619),-10.+6.*sin(i+z))*sila
+		slad(t,t+ruch,.7+1.6*r(i+325),ton("ffe2a1",al*zar*sin(PI*z)*.68),i)
+
+# Wosk od strony ognia jest półprzezierny. Krótki refleks biegnie po
+# wewnętrznym łuku ścianki i odbija się w wiszącej kropli.
+func _scianka(p:Vector2,roz:Vector2,kat:float,plastry:bool,k:int,al:float,nacisk:float)->void:
+	if al<.01 or roz.x<12.:return
+	var n:=3 if plastry else 1
+	for j in range(n):
+		var sr:=Vector2(.48,.46)
+		var prom:=Vector2(.287,.246)
+		if plastry:
+			sr=[Vector2(.51,.198),Vector2(.301,.477),Vector2(.65,.502)][j]
+			prom=Vector2(.154,.123)
+		var przejscie:=.5+.5*sin(.082*f+.79*k+j)
+		var poziom:=1.57+.39*przejscie-.63*r(k*17+j)
+		var l:=PackedVector2Array()
+		for h in range(11):
+			var q:float=h/10.
+			var t:=poziom+(q-.5)*(.76+.98*r(k+800+j))
+			l.append(p+((sr+Vector2.from_angle(t)*prom-Vector2(.5,.5))*roz).rotated(kat))
+		var gruby:=roz.x*(.025+.015*przejscie)
+		var a:=al*(.37+.25*przejscie+.49*nacisk)
+		impasto(l,gruby,ton("953818",a*.48),ton("f7a545",a*.72),ton("ffe9ab",a),k+j,1.)
+		blask(l[5],roz.x*.28,roz.y*.19,ton("ffac38",.58*a),kat)
+		slad(l[3],l[5],gruby*.41,ton("ffefb2",a),k)
+
+# Pojedyncze załamania światła wewnątrz lepkiej nici, przywiązane do jej osi.
+func _zyla(l:PackedVector2Array,gr:float,al:float,z:int)->void:
+	if al<=.004 or l.size()<3 or l[0].distance_to(l[-1])<4.:return
+	var k:=l.size()-1
+	var norm:=_kierunki(l,gr)
+	for j in range(3):
+		var p:=PackedVector2Array()
+		for i in range(l.size()):
+			var x:=float(i)/k
+			var szer:=sin(PI*x)*gr
+			var nacisk:=.175*(j-1)+.09*sin(8.*x+.084*f+z)+.061*sin(-.1*f+13.*x+3*j+z)
+			p.append(l[i]+szer*norm[i]*nacisk)
+		pas(p,gr*(.094 if j!=1 else .141),ton("803321" if j==0 else ("ffeab6" if j==1 else "ffa92f"),al*(.26+.21*r(j*127+z))),j+z)
+		var t:=fposmod(f*.013+r(j+z),1.)
+		var idx:=clampi(floori(t*k),0,k-1)
+		var m:=p[idx].lerp(p[idx+1],fposmod(t*k,1.))
+		plama(m,gr*.236,gr*.065,ton("ffdc84",.84*al*sin(PI*t)),p[idx].direction_to(p[idx+1]).angle())
+
+# Dodatkowe ścieżki dostają już rozstrzygnięte miejsca szyku i wyniki.
+func domaluj() -> void:
+	if f<g1-21.:return
+	if ma_augment("krolowa_roju"):_krolowa()
+	match nr:
+		1:
+			if ma_augment("znak_wywiadowczyn") and int(wariant.get("trafienia",1))>0:_taniec()
+		2:
+			if ma_augment("wosk_na_dwoje"):_sklepienia()
+		3:
+			if ma_augment("lepki_roj") and str(wariant.get("przytrzymanie","")).to_lower()=="perfect" and wariant.get("wiezy",false):
+				_lep()
+		4:
+			if ma_augment("dym_nad_laka"):_laka()
+		5:
+			if ma_augment("dlug_z_procentem"):_zywica()
+
+func _brak() -> float:
+	if not ma_augment("dlug_z_procentem"):return 0.
+	return clampf(1.-float(wariant.get("zdrowie",1.)),0.,.6)/.6
+
+# Jedno okrążenie, rozwarcie wachlarza nad dłonią i osobne wyloty.
+# Pszczoła pozostaje tą samą instancją rysunku przez wszystkie fazy tańca.
+func _krolowa() -> void:
+	var ile:=clampi(int(wariant.get("pszczoly",1)),0,6)
+	var cele=wariant.get("cele_roju",[])
+	var lotne:=sasiedzi(false)
+	lotne.append(T)
+	var barc:=A("piers")+Vector2(-115,-54)
+	var dlon:=A("dlon")
+	for i in range(ile):
+		var cel:=miejsce(cele[i],T) if i<cele.size() else lotne[i%lotne.size()]
+		var p2:=cel+Vector2(-15+28.*sin(4.5*i),-208.+84*sin(i*1.65))
+		if cel.distance_to(T)<24.:p2=B("piers").lerp(B("glowa"),.73*r(i))
+		var os:=float(i)-.5*(ile-1)
+		var kat:=os*.41
+		var szczyt:=Vector2(537,312)+Vector2(185.*sin(kat),-140.*cos(kat))
+		szczyt+=Vector2(7.*sin(.17*f+3*i),7.*cos(.19*f+2*i))
+		var q:=e(g1-8.+3.7*i,chwyt-8.+2.8*i)
+		var p:=barc.lerp(szczyt,q)+Vector2(-51.*cos(kat),-82.-13.*os)*sin(PI*q)
+		p=p.lerp(dlon+Vector2(89.+6.*os,-75.+16.*os),e(chwyt+12.,wyrzut+8.+i)*.18)
+		# W grze dopiero trzeci kontakt ustala adresy. Do tej pory
+		# każda pszczoła pozostaje w wachlarzu przy ręce.
+		var czeka:=bool(wariant.get("roj_po_kontakcie",false))
+		var at:=h3+18.+3.*i if czeka else h1+7.*i
+		var krok:=u(h3+2.*i if czeka else wyrzut-7.+5.*i,at)
+		var k:=sin(krok*PI)
+		var v:=Vector2(0,-29.-23.*os+44.*sin(4.*krok+i*1.3))
+		var poz:=p.lerp(p2,krok)+v*k
+		var powrot:=e(at+4,at+37.)
+		poz+=Vector2(-119.-42.*sin(i),-152.-82.*cos(i))*powrot
+		var lot:=Vector2(1.,.24*cos(f*.17+i)).lerp(Vector2(1.,.22+(p2.y-p.y)*.0015),krok)
+		lot=lot.rotated(-2.87*powrot)
+		var a:=w(g1-12.+4.*i,g2+2.*i,at+5.,at+35.)
+		if a<.004:continue
+		if not przod:
+			blask(poz,102.,76.,ton("ffc434",.68*a))
+			blask(p2,150,145,ton("f8a732",.7*puls(at,5.)))
+			continue
+		var tr:=PackedVector2Array()
+		for j in range(16):
+			var x:=maxf(0.,krok-.33*j/15.)
+			tr.append(p.lerp(p2,x)+Vector2(0,-29.-23.*os+44.*sin(4.*x+i*1.3))*sin(x*PI))
+		impasto(tr,10.,ton("8c511c",k*.47),ton("ce8b24",k*.64),ton("ffe098",k*.8),i,.92)
+		var s:=22.8+3.*k+2.*sin(f*.24+i)
+		blask(poz,44.,27.,ton("ffe476",a*.51),lot.angle())
+		pszczola(poz,lot,s,i,a)
+		var skr:=poz+Vector2(-.61,-.58)*s
+		slad(poz,skr,s*.18,ton("fff3b7",.86*a),i)
+		var odw:=poz-lot.normalized()*.58*s
+		plama(odw,s*.25,s*.12,ton("f6ae33",a),lot.angle()+.15)
+		for j in range(5):
+			var str:=fposmod(.061*f+.21*j+.13*i,1.)
+			var pytek:=odw+Vector2(-str*(47.+78.*k),9.*sin(i+5.*j+str*4.)+str*str*26.)
+			plama(pytek,2.4,1.3,ton("ffdc7f",a*sin(str*PI)),.6)
+		rozprysk(p2,at,11,91.)
+		blask(p2,82,61,ton("ffe092",puls(at+1.,3.)*.86))
+
+func _taniec() -> void:
+	if not przod:return
+	var sr:=B("piers")+Vector2(-17,5)
+	var wlasne:=[B("dlon"),B("piers")+Vector2(-29,0),B("glowa")]
+	for j in range(3):
+		var at:=float(czar.t[j+4])
+		var q:=e(at,at+15.)
+		var p:Vector2=wlasne[j]
+		var cel:=sr+Vector2.from_angle(2.94+j*TAU/3.)*32.
+		var lin:=PackedVector2Array()
+		var a:=w(at-1,at+6,at+21,at+42)
+		for i in range(30):
+			var v:=q*i/29.
+			var off:=Vector2(sin(TAU*v)*66.,sin(2.*TAU*v)*34.).rotated(-.58+j*1.79)
+			lin.append(p.lerp(cel,v)+off)
+		impasto(lin,9.,ton("aa6024",a*.58),ton("e19b36",a*.84),ton("ffedac",a),j,.51)
+		pszczola(lin[-1],lin[-1]-lin[-2],13.8,j+51,a*(1.-q*.48))
+		var wosk:=w(at+5,at+17,265,287)
+		var roz:=Vector2(65.,69.)*wosk
+		blask(cel,75.,61.,ton("ed971f",wosk*.63))
+		olej(3,cel,roz,-.13*j,wosk)
+		_scianka(cel,roz,-.13*j,false,j,wosk,puls(at+16,6))
+		if j==2:
+			_znak(sr,1.,w(h3+1,h3+20,269,287))
+
+func _znak(p:Vector2,sk:float,a:float) -> void:
+	if a<.003:return
+	blask(p,136.*sk,111.*sk,ton("f2b525",a*.64))
+	var roz:=Vector2(117,123)*sk
+	olej(2,p,roz,.27,a,Vector2(.5,.53))
+	_scianka(p,roz,.27,true,28,a,1.)
+	var s:=Vector2(cos(.069*f),sin(.069*f))
+	blask(p+s*17.*sk,47.*sk,35.*sk,ton("ffe17a",a*.77))
+	for i in range(9):
+		var t:=f*.052+i*.698
+		var pos:=p+Vector2(sin(t)*69.,sin(2.*t)*29.).rotated(.37)*sk
+		plama(pos,3.8*sk,1.7*sk,ton("ffdd7d",a*.91),t-.14)
+
+func _sklepienia() -> void:
+	var obok:=sasiedzi(true)
+	for j in range(obok.size()):
+		var cel:=obok[j]
+		var z:=cel+Vector2(71,0)
+		var pocz:=A("dlon")
+		var lot:=e(chwyt-9.+6.*j,h1-5.+4.*j)
+		var a:=w(chwyt-13,wyrzut,h3+4,269.)
+		var tr:=PackedVector2Array()
+		for i in range(29):
+			var q:float=i/28.*lot
+			tr.append(pocz.lerp(z,q)+Vector2(-36.*cos(q*4.),-95.-32.*j)*sin(PI*q))
+		if not przod:
+			blask(z,167,47,ton("f9ba4e",a*lot*.71))
+			olej(5,z,Vector2(173.,64.)*lot,0.,a,Vector2(.54,.77))
+			continue
+		var nitka:=a*(1.-e(h1-2.,h2+9.))
+		impasto(tr,14.,ton("854620",nitka),ton("c78339",nitka),ton("fad280",nitka),j,.7)
+		_zyla(tr,11.,nitka,7+j)
+		for i in range(9):
+			var at:=wyrzut+3.1*i+3.*j
+			var wosk:=w(at,at+15.,h3+9.+i,267.+j*7.)
+			var v:float=i/8.
+			var slabnie:=e(h3+9.+i,267.+j*7.)
+			var p:=z+Vector2(39.*sin(v*3.2)+17.*sin(i*3.93),(-23.-285.*v)*wosk)
+			var roz:=Vector2(75.,86.)*(1.-.26*v)*wosk
+			var kat:=.36*sin(4.2*i)-.29*slabnie
+			var nacisk:=puls(h1+36.*v,7.)
+			p.x-=19.*nacisk
+			blask(p,69.,59.,ton("dd9029",wosk*.29))
+			olej(2 if i%2==0 else 3,p,roz,kat,.86*wosk)
+			_scianka(p,roz,kat,i%2==0,7*i+j,wosk,nacisk)
+			if i%2:olej(4,p+Vector2(-6,13),Vector2(15.,56.+34.*slabnie),0.,wosk,Vector2(.5,.14))
+
+# Nici na kostkach. Najpierw lepki łuk, potem przewężenie i przeciągnięcie
+# dwóch wolnych końców. Ciemny brzeg pozostaje także na tle jasnej posadzki.
+func _lep() -> void:
+	var cele:=sasiedzi(false)
+	for j in range(cele.size()):
+		var cel:=cele[j]
+		var strona:=signf(cel.x-T.x)
+		if not przod:
+			var slad_ziemi:=w(h3+9,h3+25,256,284)
+			olej(5,cel,Vector2(184,75)*slad_ziemi,0.,slad_ziemi,Vector2(.5,.71),ton("ba7939"))
+			blask(cel,165,48,ton("f2841a",.59*slad_ziemi))
+			continue
+		for i in range(3):
+			var at:=h3+2.*j+5.25*i
+			var a:=w(at,at+12,h3+35.,284.)
+			if a<.004:continue
+			var nap:=e(at+10.,at+24.)
+			var cel2:=cel+Vector2(-36.+31.*i,-51.-31.*i)
+			var z:Vector2=[B("stopa")+Vector2(0,-89),B("dlon"),B("brzuch")+Vector2(0,40)][i]
+			var postep:=e(at-2.,at+16.)
+			var l:=PackedVector2Array()
+			for k in range(28):
+				var t:=k/27.*postep
+				var p:=z.lerp(cel2,t)
+				var wysokosc:=(-74.+i*17.)*(1.-nap)+(28.+.14*absf(z.x-cel.x))*nap
+				p+=Vector2(23.*sin(t*4.4+i),wysokosc+13.*sin(f*.129+t*TAU))*sin(t*PI)
+				p.y=minf(p.y,cel.y+20.)
+				l.append(p)
+			var gr:=14.+6.*i
+			impasto(l,gr,ton("35121a",a),ton("85461c",a),ton("ffb24d",a),j*7+i,.56)
+			_zyla(l,gr,a,i+17)
+			olej(4,l[-1],Vector2(31.,49.),.41*strona,a,Vector2(.5,.29))
+			for k in range(3):
+				var p:=l[8+7*k]
+				var q:=fposmod((f-at)*.026+.33*k,1.)
+				olej(4,p,Vector2(12.,18.+38.*q),-.088,a*nap*sin(q*PI),Vector2(.5,.07))
+			var obrecz:=PackedVector2Array()
+			for k in range(20):
+				var t:=k/19.*nap
+				obrecz.append(cel2+Vector2(57.*sin(t*TAU)*strona,18.*sin(2.*TAU*t)+58.*t))
+			impasto(obrecz,16.,ton("451a13",nap*a),ton("ac5f18",nap*a),ton("ffca6c",nap*a),5+i,.92)
+			_zyla(obrecz,15.,nap*a,j+4*i)
+			rozprysk(cel2,at+16.,9,77.,strona)
+
+func _laka() -> void:
+	# Okopcony wał wędruje po skosie, na skraju zawraca za łydki.
+	var zwarcie=wariant.get("zwarcie",null)
+	var pola:=PackedVector2Array()
+	if zwarcie!=null:
+		for po in zwarcie:pola.append(miejsce(po,T))
+	else:
+		var inne:=sasiedzi(false)
+		pola.append(T)
+		if not inne.is_empty():pola.append(inne[0])
+	if pola.is_empty():return
+	var lewe:=pola[0]
+	var prawe:=lewe
+	for p in pola:
+		if p.x<lewe.x:lewe=p
+		if p.x>prawe.x:prawe=p
+	var start:=A("dlon")
+	var koniec:=prawe+Vector2(129,-58)
+	for i in range(22):
+		if (i%3!=0)!=przod:continue
+		var t:=i/21.
+		var at:=wyrzut-24.+(h2-wyrzut+11.)*t
+		var q:=u(at,at+75.+32.*r(i+611))
+		var a:=w(at,at+14.,at+39.,minf(at+94.,286.))
+		if a<.003:continue
+		var p:=start.lerp(koniec,t)+Vector2(59.*q,102.*sin(t*PI)-96.*q+24.*sin(i*2.7))
+		var s:=(84.+89.*r(i+421))*(.62+q)
+		var barwa:=Color(.45,.49,.59).lerp(Color(.91,.92,1.),r(i+497))
+		var kat:=sin(t*5.7)-.84*q+i*.67
+		blask(p,s*1.1,s*.69,ton("393239",a*.65))
+		olej(7,p,Vector2(1.46*s,s),kat,.54*a,Vector2(.52,.56),barwa)
+	for j in range(pola.size()):
+		var p:=pola[j]
+		var at:=h1+j*9.
+		var a:=w(at-18,at+8,h3+11.,278.)
+		if not przod:
+			blask(p+Vector2(0,-15),193,54,ton("c5afa1",.29*a))
+			continue
+		for k in range(4):
+			var l:=PackedVector2Array()
+			for n in range(32):
+				var t:=n/31.*e(at-12.+k*3.,at+19.+k*2.)
+				var ang:=t*5.81+1.23*k+f*.039
+				l.append(p+Vector2(sin(ang)*(123.-57.*t),-41.-169.*t-39.*sin(ang+1.57)-2.*(f-at)*t))
+			olej_po_linii(7,l,83.,a*.46,true,Color(.73,.79,.87))
+			impasto(l,7.+9.*r(k),ton("312627",.3*a),ton("807877",.44*a),ton("dcc6af",.56*a),k,.89)
+		for k in range(22):
+			var q:=u(at+r(63+k)*18.,at+40.+r(k)*38.)
+			var z:=p+Vector2(r(k+8)*218.-110.+54.*sin(q*6.),-248.*q-7.)
+			slad(z,z+Vector2(3.*sin(k),-11.*r(k)),2.68,ton("d9cdc2",.65*sin(q*PI)),k)
+
+func _zywica() -> void:
+	var brak:=_brak()
+	if brak==0.:return
+	var s:=A("druga")
+	var cel:=B("dlon").lerp(B("piers")+Vector2(-43,-32),.58)
+	var a:=w(g1-7,chwyt,wyrzut-3,h1)
+	var wybuch:=puls(h3+2,8)*brak
+	if not przod:
+		blask(s,165,139,ton("ff7416",a*.68*brak))
+		blask(cel,268,237,ton("ff6418",brak*.62*w(h1-11,h2,h3+5,h3+32)))
+		blask(T,224,59,ton("ff6521",wybuch*.79))
+		return
+	for i in range(8):
+		var q:=e(h1-9.+2.8*i,h2+6.+2.*i)
+		var odlot:=u(h3-2+r(i)*5,h3+25.+21.*r(i+198))
+		var widac:=w(h1-14.+i*2.,h2+4.,h3+6.,h3+38.)*brak
+		if widac<=.01:continue
+		var kat:=TAU*i/8.+.35*r(i+207)
+		var v:=Vector2.from_angle(kat)
+		var roz:=Vector2(34.,94.+47.*r(i+7))*(.47+brak*.6)*q*(1.-.6*odlot)
+		var p:=cel+v*(25.+32.*q+159.*odlot)+Vector2(0,153.*odlot*odlot)
+		blask(p,roz.y*.89,roz.x*1.32,ton("fc671b",widac*.47),kat)
+		olej(9,p,roz,kat+PI*.5+odlot*5.42,widac,Vector2(.5,.74),Color(1.,.79,.52))
+		var lin:=v.rotated(odlot*5.42)
+		slad(p,p+lin*.41*roz.y,2.4,ton("ffe08d",widac*.77),i)
+		p+=lin*.32*roz.y
+		blask(p,28.,17.,ton("ffd06c",wybuch*.68),kat)
+	for i in range(9):
+		var t:=u(g1+i*3.,wyrzut+8.+i)
+		var p:=s+Vector2.from_angle(i*.698+f*.038)*(.9-t)*(82.+22*r(i))
+		olej(9,p,Vector2(12,48)*brak,i*.698+f*.038-PI*.5,a*sin(PI*t))
