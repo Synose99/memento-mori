@@ -16,6 +16,7 @@ var oslona := 0.0
 var odbicie := 0.0   ## część osłony, która zwraca połowę wchłoniętych obrażeń
 var sk := 9.0        ## aktualne skupienie
 var stany: Dictionary = {}       ## klucz -> pozostałe tury
+var rany: Dictionary = {}        ## klucz stanu -> {ile, zrodlo}: obrażenia na początku tury
 var odnowienia: Dictionary = {}  ## nr czaru 1–5 -> pozostałe tury
 var _przyspieszenie_zapas := 0.0
 var seria := 0       ## kolejne czyste rzuty

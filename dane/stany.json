@@ -9,5 +9,10 @@
  "slepota":{"nazwa":"Ślepota","negatywny":true,"opis":"Następny czar zadaje o 30% mniej obrażeń i nie trafia krytycznie."},
  "wyrzut":{"nazwa":"Odrzut","negatywny":true,"opis":"Następny czar jest o 25% słabszy."},
  "impet":{"nazwa":"Impet","negatywny":false,"opis":"Następny czar jest o 20% silniejszy."},
- "czujnosc":{"nazwa":"Czujność","negatywny":false,"opis":"Chroni przed utratą tury przez Sen i Strach."}
+ "czujnosc":{"nazwa":"Czujność","negatywny":false,"opis":"Chroni przed utratą tury przez Sen i Strach."},
+ "znamie":{"nazwa":"Znamię","negatywny":true,"opis":"Znak wywiadowczyń. Do końca następnej akcji otrzymuje o 15% więcej obrażeń z czarów."},
+ "zar":{"nazwa":"Żar","negatywny":true,"rana":true,"opis":"Rana. Na początku każdej tury traci zdrowie, omijając pancerz i hart."},
+ "jad":{"nazwa":"Jad","negatywny":true,"rana":true,"opis":"Rana. Na początku każdej tury traci zdrowie, omijając pancerz i hart."},
+ "pokrzywa":{"nazwa":"Oparzenie pokrzywą","negatywny":true,"rana":true,"opis":"Rana. Na początku każdej tury traci zdrowie, omijając pancerz i hart."},
+ "zaduszny":{"nazwa":"Zaduszny ogień","negatywny":true,"rana":true,"opis":"Rana. Na początku każdej tury traci zdrowie. Po śmierci płomień przeskakuje na innego wroga."}
 }

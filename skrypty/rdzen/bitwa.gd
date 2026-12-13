@@ -12,6 +12,7 @@ signal wpis(tekst: String, rodzaj: String)
 const UDZIALY := [0.28, 0.31, 0.41]
 const STANY_SAMOOBRONY := ["odbicie", "mur", "odnowa", "ssanie"]
 const STANY_OBRONNE := ["wiezy", "paraliz", "przyciagniecie", "rozbicie"]
+const ZNAMIE := 0.15   ## Znamię: cel otrzymuje o 15% więcej obrażeń z czarów
 
 var bohaterowie: Array[Jednostka] = []
 var potwory: Array[Jednostka] = []
@@ -165,6 +166,9 @@ func _start_tury(j: Jednostka) -> Dictionary:
 	var reg := j.stat("regeneracja")
 	if reg > 0 and j.hp < j.stat("zycie"):
 		lecz(j, j, reg, false)
+	_rany(j)
+	if not j.zyje():
+		return {"kto": j, "pominieta": true, "powod": "Rana"}
 	j.sk = minf(j.stat("skupienie"), j.sk + j.stat("odnowa_skupienia"))
 	j._przyspieszenie_zapas += 1.0 + j.stat("przyspieszenie") / 100.0
 	var tyk := floori(j._przyspieszenie_zapas)
@@ -234,13 +238,17 @@ func start_czaru(kto: Jednostka, nr: int, cel: Jednostka) -> Dictionary:
 		"trafienia": 0, "odparte": 0, "obrazenia": 0.0, "leczenie": 0.0, "kryty": 0,
 		"oslona": 0.0, "kontry": 0.0, "widziane": 0, "wydarzenia": [], "stany": [],
 		"pelne_zdrowie": cel.hp >= cel.stat("zycie"), "oceny": [],
+		"stan": czar.stan, "stan_tury": 0,
 	}
 	if kto.bohater():
 		kto.sk -= float(czar.koszt)
-	var ctx := {"akcja": akcja, "kto": kto, "cel": cel, "czar": czar, "mnoznik": 1.0,
-		"wariant": akcja.wariant, "dodatkowe_cele": akcja.dodatkowe_cele}
+	var ctx := {"akcja": akcja, "kto": kto, "cel": cel, "czar": czar, "nr": nr, "mnoznik": 1.0,
+		"wariant": akcja.wariant, "dodatkowe_cele": akcja.dodatkowe_cele,
+		"stan": akcja.stan, "stan_tury": 0}
 	_emituj("czar_przed", ctx, kto)
 	akcja.mnoznik = ctx.mnoznik
+	akcja.stan = ctx.stan
+	akcja.stan_tury = int(ctx.stan_tury)
 	akcja.podglad = podglad(kto, czar, akcja.mnoznik)
 	return akcja
 
@@ -305,7 +313,7 @@ func kontakt(akcja: Dictionary, i: int, oceny: Array, moc: float) -> Dictionary:
 	# Osłona czarów obronnych rzucającego.
 	var ward := _czesc(p.ward * mnoz, i)
 	if ward > 0:
-		var dodano := chron(kto, czar.stan, ward)
+		var dodano := chron(kto, akcja.stan, ward)
 		wynik.oslona = dodano
 		akcja.oslona += dodano
 	var ile := _czesc(p.total * mnoz, i)
@@ -332,6 +340,8 @@ func kontakt(akcja: Dictionary, i: int, oceny: Array, moc: float) -> Dictionary:
 		ile = _redukcja(kto, cel, czar, ile)
 		if cel.procent_zycia() < 0.4:
 			ile *= 1.0 + kto.stat("egzekucja") / 100.0
+		if cel.stany.has("znamie"):
+			ile *= 1.0 + ZNAMIE
 	var szansa_kryt := 0.0 if kto.stany.has("slepota") else kto.stat("kryt")
 	var ctx := {"akcja": akcja, "kto": kto, "cel": cel, "i": i, "ocena": ocena,
 		"obrazenia": ile, "kryt": false, "szansa_kryt": szansa_kryt, "pelne_zdrowie": akcja.pelne_zdrowie}
@@ -344,11 +354,17 @@ func kontakt(akcja: Dictionary, i: int, oceny: Array, moc: float) -> Dictionary:
 		wynik.kryt = true
 		akcja.kryty += 1
 	ile = roundf(ile)
-	if ile > 0 and czar.stan == "rozbicie" and akcja.trafienia == 0 and not kto.stany.has("cisza"):
+	if ile > 0 and akcja.stan == "rozbicie" and akcja.trafienia == 0 and not kto.stany.has("cisza"):
 		var peka := minf(cel.oslona, 24.0)
 		cel.oslona -= peka
 		cel.odbicie = minf(cel.odbicie, cel.oslona)
 		wynik.utrata += peka
+	# Strona celu może przejąć albo zmniejszyć cios (augmenty obronne, straż w szyku).
+	if ile > 0:
+		var przyj := {"akcja": akcja, "kto": kto, "cel": cel, "i": i, "ocena": ocena, "obrazenia": ile}
+		for s in zywi(sojusznicy(cel)):
+			_emituj("kontakt_cel", przyj, s)
+		ile = roundf(maxf(0.0, float(przyj.obrazenia)))
 	if ile > 0:
 		akcja.trafienia += 1
 	var zadane := zran(cel, ile, kto, wynik)
@@ -360,7 +376,7 @@ func kontakt(akcja: Dictionary, i: int, oceny: Array, moc: float) -> Dictionary:
 		akcja.kontry += c
 	if zadane > 0:
 		var lek := 0.0
-		if czar.stan == "ssanie":
+		if akcja.stan == "ssanie":
 			lek += roundf(zadane * 0.55) + _czesc(kto.stat("leczenie"), i)
 		lek += zadane * kto.stat("wampiryzm") / 100.0
 		if lek > 0:
@@ -471,20 +487,58 @@ func chron(j: Jednostka, stan: String, ile: float) -> float:
 func _nadaj_stan(akcja: Dictionary, sila: float) -> void:
 	var kto: Jednostka = akcja.kto
 	var cel: Jednostka = akcja.cel
-	var k: String = akcja.czar.stan
+	var k: String = akcja.stan
 	if not cel.zyje() or not kto.zyje() or akcja.trafienia == 0 or kto.stany.has("cisza") or k in STANY_SAMOOBRONY:
 		return
 	if (not akcja.atak and akcja.trafienia < 2) or (akcja.atak and sila < 0.70):
 		return
+	var tury := (2 if k in STANY_OBRONNE else 1) + int(akcja.get("stan_tury", 0))
+	if sprobuj_stan(kto, cel, k, tury, akcja):
+		akcja.stany.append(Katalog.stan(k).nazwa)
+	else:
+		akcja.stany.append("Odparto stan")
+
+## Próba nałożenia stanu z rzutem na Opór (minus Siła stanów napastnika).
+## tury 0: domyślnie 2 dla stanów obronnych, 1 dla pozostałych.
+## Po udanej próbie emituje "stan_nalozony" do napastnika i celu.
+func sprobuj_stan(kto: Jednostka, cel: Jednostka, k: String, tury := 0, akcja := {}) -> bool:
+	if not cel.zyje():
+		return false
 	var opor := cel.stat("opor") - kto.stat("sila_stanow")
 	if (k in ["sen", "strach"] and cel.stany.has("czujnosc")) or rng.randf() * 100.0 < opor:
-		akcja.stany.append("Odparto stan")
-		return
-	cel.stany[k] = 2 if k in STANY_OBRONNE else 1
+		return false
+	if tury <= 0:
+		tury = 2 if k in STANY_OBRONNE else 1
+	cel.stany[k] = maxi(int(cel.stany.get(k, 0)), tury)
 	if k == "wiezy": cel.stany.erase("paraliz")
 	if k == "paraliz": cel.stany.erase("wiezy")
 	if k == "przyciagniecie": cel.sk = maxf(0.0, cel.sk - 2.0)
-	akcja.stany.append(Katalog.stan(k).nazwa)
+	var ctx := {"akcja": akcja, "kto": kto, "cel": cel, "stan": k}
+	_emituj("stan_nalozony", ctx, kto)
+	_emituj("stan_nalozony", ctx, cel)
+	return true
+
+# ------------------------------------------------------------------ rany
+
+## Rana (Żar, Jad, Oparzenie pokrzywą...): obrażenia na początku każdej
+## tury celu, dopóki trwa stan o tym samym kluczu. Omija pancerz i hart.
+## Nowa rana tego samego rodzaju nie sumuje się, zostaje silniejsza.
+func nadaj_rane(cel: Jednostka, zrodlo: Jednostka, klucz: String, ile: float, tury := 2) -> void:
+	if not cel.zyje() or ile <= 0:
+		return
+	cel.stany[klucz] = maxi(int(cel.stany.get(klucz, 0)), tury)
+	var stara: Dictionary = cel.rany.get(klucz, {})
+	cel.rany[klucz] = {"ile": maxf(roundf(ile), float(stara.get("ile", 0.0))), "zrodlo": zrodlo}
+
+func _rany(j: Jednostka) -> void:
+	for k in j.rany.keys():
+		if not j.stany.has(k) or not j.zyje():
+			j.rany.erase(k)
+			continue
+		var r: Dictionary = j.rany[k]
+		var z := zran(j, float(r.ile), r.zrodlo)
+		if z > 0:
+			zapisz("%s · %s −%d" % [j.nazwa(), Katalog.stan(k).nazwa, roundi(z)], "stan")
 
 func _starzej(j: Jednostka, w_obronie: bool) -> void:
 	for k in j.stany.keys():
