@@ -60,7 +60,7 @@ func zloto_za_walke() -> int:
 
 ## Po wygranej: złoto, odpoczynek i przejście dalej. Zwraca złoto.
 func po_wygranej() -> int:
-	var z := zloto_za_walke()
+	var z := zloto_za_walke() + (bitwa.lup if bitwa != null else 0)
 	zloto += z
 	for j in druzyna:
 		if not j.zyje():

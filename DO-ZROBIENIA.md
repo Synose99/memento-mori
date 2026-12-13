@@ -4,8 +4,7 @@ Lista otwartych prac. Po zrobieniu przenieś wpis do CHANGELOG.md.
 
 ## Teraz
 - [ ] Augmenty w stylu areny LoL, które zmieniają działanie i wygląd czarów (osobna sesja Claude, gałąź `augmenty`).
-- [ ] Pełny katalog przedmiotów: pasywne, aktywne, zużywalne, ścieżki składania (osobna sesja Claude, gałąź `przedmioty`).
-- [ ] Ikony przedmiotów, augmentów, statystyk i czarów obronnych w stylu T/155 (prośba do Codexa „Interfejs”).
+- [ ] Ikony przedmiotów, augmentów, statystyk i czarów obronnych w stylu T/155 (prośba do Codexa „Interfejs”). Zlecenie na 57 ikon przedmiotów: `docs/zlecenia/ikony-przedmiotow.md`. Do tego czasu przedmioty używają pól z atlasów `zasoby/ikony`.
 - [ ] Animacje czarów obronnych dla czterech bohaterów (prośba do Codexa „Animator spelli” i „Animator postaci”).
 - [ ] Warianty animacji czarów zależne od augmentów (Codex „Animator spelli”, po ustaleniu listy augmentów).
 

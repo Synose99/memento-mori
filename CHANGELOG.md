@@ -4,6 +4,18 @@ Format: najnowsza wersja na górze. Każde wydanie ma paczkę w zakładce Releas
 
 ## [Niewydane]
 
+### Dodano
+- Pełny katalog 57 przedmiotów w stylu LoL: 17 składników, 19 przedmiotów złożonych z bierną zdolnością, 7 aktywnych, 7 zużywalnych i 7 mitycznych. Spis w `docs/PRZEDMIOTY.md`.
+- Przedmioty aktywne i zużywalne mają cel: siebie, sojusznika albo wroga (np. Lipowa tarcza osłania sojusznika, Garść popiołu oślepia wroga, Żywa woda wskrzesza poległego).
+- Bierne zdolności m.in.: Kora (pancerz rośnie od ciosów), Nów (krytyk przeciw osłabionym), Grom (Rozbicie co trzeci kontakt), Przędza (czysty rzut skraca odnowienia), Nuta (błąd połowi Serię), Święty dąb (raz na walkę ocala od śmierci).
+- Złoto z przedmiotów: Sakwa skarbnika i Pióro Raroga dają dodatkowe złoto po wygranej.
+- Zdarzenie `przedmiot` po użyciu przedmiotu (Torba zielarki leczy i oddaje skupienie).
+- Test `testy/test_przedmioty.gd`: każdy przedmiot ma mierzalny wpływ, ścieżki składania i ceny się zgadzają, aktywne liczą odnowienie, a zużywalne ładunki.
+- Generator `narzedzia/przedmioty.py`: opis w sklepie powstaje ze statystyk, więc zawsze zgadza się z danymi.
+
+### Zmieniono
+- Dawne 9 przykładowych przedmiotów zastąpił katalog. Pierścień z bursztynu kosztuje 85 złota (był 120).
+
 ## [0.1.0] — 2026-12-13
 
 Pierwsza wersja gry jako osobny projekt Godota.
