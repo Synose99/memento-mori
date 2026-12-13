@@ -56,6 +56,11 @@ Compress-Archive -Path "$cel\*" -DestinationPath $zip -CompressionLevel Optimal
 Write-Host ("== Paczka: {0} ({1:N0} MB)" -f $zip, ((Get-Item $zip).Length / 1MB))
 
 if ($BezWydania) { return }
+Write-Host "== Commit wersji"
+git add project.godot export_presets.cfg
+git diff --cached --quiet
+if ($LASTEXITCODE -ne 0) { git commit -q -m "Wersja $Wersja" }
+git push -q origin main
 Write-Host "== Wydanie na GitHubie"
 $plikNotatek = "$repo\eksport\notatki-$Wersja.md"
 [IO.File]::WriteAllText($plikNotatek, $notatki + "`n`nPobierz **Memento-Mori-$Wersja-windows.zip**, rozpakuj i uruchom ``Memento Mori.exe``.`n", $utf8)
