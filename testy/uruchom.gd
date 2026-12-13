@@ -1,12 +1,19 @@
 extends SceneTree
 ## Uruchom: godot --headless --path . -s res://testy/uruchom.gd
-const PLIKI := ["res://testy/test_rytm.gd", "res://testy/test_szyk.gd", "res://testy/test_staty.gd",
-	"res://testy/test_walka.gd", "res://testy/test_wyprawa.gd", "res://testy/test_tresci.gd"]
+## Wykrywa wszystkie pliki testy/test_*.gd.
+
+func _pliki() -> Array[String]:
+	var lista: Array[String] = []
+	for f in DirAccess.get_files_at("res://testy"):
+		if f.begins_with("test_") and f.ends_with(".gd"):
+			lista.append("res://testy/" + f)
+	lista.sort()
+	return lista
 
 func _init() -> void:
 	var razem := 0
 	var bledy := 0
-	for sciezka in PLIKI:
+	for sciezka in _pliki():
 		if not ResourceLoader.exists(sciezka):
 			continue
 		var t: Object = load(sciezka).new()
