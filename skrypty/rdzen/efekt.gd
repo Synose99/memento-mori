@@ -18,7 +18,9 @@ extends RefCounted
 ##  leczenie         {bitwa, kto, cel, ile}
 ##  zabicie          {bitwa, kto, ofiara}
 ##  smierc           {bitwa, kto, zabojca}  (można ustawić ctx.ocal = true)
+##  przedmiot        {bitwa, kto, cel, przedmiot}  (po użyciu przedmiotu, do nosiciela)
 ##  walka_koniec     {bitwa, wygrana}
+## Efekt przedmiotu może dopisać złoto do bitwa.lup (wypłata po wygranej).
 
 var wlasciciel   ## Jednostka, do której przypięto efekt.
 var dane: Dictionary = {}  ## Wpis z JSON.

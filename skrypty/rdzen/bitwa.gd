@@ -24,6 +24,7 @@ var trudnosc := 1.12
 var dziennik: Array = []
 var licznik := {"perfect": 0, "good": 0, "bad": 0, "miss": 0}
 var niesmiertelni_bohaterowie := false
+var lup := 0   ## dodatkowe złoto z przedmiotów, doliczane po wygranej (Wyprawa.po_wygranej)
 
 func _init(druzyna: Array, wrogowie: Array, ziarno := 0) -> void:
 	Katalog.wczytaj()
@@ -554,19 +555,49 @@ func mozna_uzyc(j: Jednostka, indeks: int) -> String:
 		return "Zużyty"
 	if not p.efekt.mozna_uzyc(self):
 		return "Nie teraz"
+	if cele_przedmiotu(j, indeks).is_empty():
+		return "Brak celu"
 	return ""
 
+## Kogo może wskazać przedmiot wg pola "cel": "ja" (domyślnie), "sojusznik"
+## (dowolny z drużyny, także nosiciel) albo "wrog" (dowolny, bez zasięgu).
+func cele_przedmiotu(j: Jednostka, indeks: int) -> Array[Jednostka]:
+	var w: Array[Jednostka] = []
+	if indeks < 0 or indeks >= j.przedmioty.size():
+		return w
+	var p: Dictionary = j.przedmioty[indeks]
+	var kandydaci: Array[Jednostka] = [j]
+	match String(p.wpis.get("cel", "ja")):
+		"sojusznik": kandydaci = sojusznicy(j)
+		"wrog": kandydaci = wrogowie(j)
+	for c in kandydaci:
+		var ok: bool = p.efekt.cel_dozwolony(self, c) if p.efekt.has_method("cel_dozwolony") else c.zyje()
+		if ok:
+			w.append(c)
+	return w
+
+## Używa przedmiotu. cel: postać z cele_przedmiotu(); null wybiera nosiciela,
+## a gdy nie może być celem, pierwszą dozwoloną postać.
 func uzyj_przedmiotu(j: Jednostka, indeks: int, cel: Jednostka = null) -> String:
 	if mozna_uzyc(j, indeks) != "":
 		return ""
+	var dozwolone := cele_przedmiotu(j, indeks)
+	if cel == null:
+		cel = j if dozwolone.has(j) else dozwolone[0]
+	elif not dozwolone.has(cel):
+		return ""
 	var p: Dictionary = j.przedmioty[indeks]
-	var txt: String = p.efekt.uzyj(self, cel if cel != null else j)
+	var txt: String = p.efekt.uzyj(self, cel)
 	p.odnowienie = int(p.wpis.get("odnowienie", 0))
 	if p.wpis.get("typ", "") == "zuzywalny":
 		p.ladunki -= 1
 		if p.ladunki <= 0:
 			j.przedmioty.remove_at(indeks)
-	zapisz("%s używa: %s%s" % [j.nazwa(), p.wpis.nazwa, (" · " + txt) if txt != "" else ""], "przedmiot")
+	var na := "" if cel == j else " → " + cel.nazwa()
+	zapisz("%s używa: %s%s%s" % [j.nazwa(), p.wpis.nazwa, na, (" · " + txt) if txt != "" else ""], "przedmiot")
+	_emituj("przedmiot", {"kto": j, "cel": cel, "przedmiot": p.wpis}, j)
+	if wynik() != "":
+		_emituj("walka_koniec", {"wygrana": wynik() == "wygrana"})
 	return txt
 
 # ------------------------------------------------------------------ SI
