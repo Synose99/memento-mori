@@ -1,0 +1,11 @@
+[
+ {"id":"mikstura_dziurawca","nazwa":"Napar z dziurawca","typ":"zuzywalny","cena":50,"ladunki":2,"skrypt":"res://skrypty/efekty/uzycie.gd","leczy":45,"opis":"Zużywalny. Leczy 45 HP. Nie kończy tury."},
+ {"id":"napar_maku","nazwa":"Napar z maku","typ":"zuzywalny","cena":60,"ladunki":2,"skrypt":"res://skrypty/efekty/uzycie.gd","skupienie":4,"opis":"Zużywalny. Przywraca 4 skupienia. Nie kończy tury."},
+ {"id":"sol_gromnicza","nazwa":"Sól gromniczna","typ":"zuzywalny","cena":70,"ladunki":1,"skrypt":"res://skrypty/efekty/uzycie.gd","oczyszcza":true,"oslona":20,"opis":"Zużywalny. Zdejmuje negatywne stany i daje 20 osłony."},
+ {"id":"pierscien_bursztynu","nazwa":"Pierścień z bursztynu","typ":"pasywny","cena":120,"staty":{"moc":8},"opis":"Moc +8."},
+ {"id":"plaszcz_z_zapinka","nazwa":"Płaszcz z zapinką","typ":"pasywny","cena":120,"staty":{"pancerz":10,"zycie":20},"opis":"Pancerz +10, Zdrowie +20."},
+ {"id":"zwierciadlo_cyny","nazwa":"Zwierciadło z cyny","typ":"pasywny","cena":140,"staty":{"kryt":10},"opis":"Szansa na krytyk +10%."},
+ {"id":"chusta_z_lnu","nazwa":"Chusta z lnu","typ":"pasywny","cena":110,"staty":{"hart":10,"opor":8},"opis":"Hart +10, Opór +8%."},
+ {"id":"kosc_rytmu","nazwa":"Kość wybijająca rytm","typ":"pasywny","cena":150,"staty":{"wyczucie":20,"refleks":10},"opis":"Wyczucie +20 ms, Refleks +10 ms."},
+ {"id":"kaganek","nazwa":"Kaganek z łojem","typ":"aktywny","cena":180,"odnowienie":3,"skrypt":"res://skrypty/efekty/uzycie.gd","oslona":35,"staty":{"zycie":15},"opis":"Aktywny (odnowienie 3 tury): 35 osłony. Pasywnie Zdrowie +15."}
+]

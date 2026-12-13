@@ -1,0 +1,12 @@
+[
+ {"id":"unik","nazwa":"Unik","koszt":0,"opis":"Przy Perfect i Good kontakt całkowicie chybia. Bad i Miss bolą mocniej niż zwykle. Niedostępny pod Więzami.",
+  "redukcja":{"perfect":0.0,"good":0.0,"bad":0.86,"miss":1.12}},
+ {"id":"obrona_1","kto":1,"nazwa":"Liść babki","koszt":1,"opis":"Żywy liść przyjmuje cios. Każdy kontakt Perfect leczy Szeptuchę o 5 + połowę Mocy leczenia.",
+  "redukcja":{"perfect":0.0,"good":0.32,"bad":0.6,"miss":0.91},"perfect_leczy":5},
+ {"id":"obrona_2","kto":2,"nazwa":"Płomień przestrogi","koszt":1,"opis":"Latarnia rozbłyska przed ciosem. Każdy Perfect oddaje 1 skupienia, trzy Perfect oślepiają napastnika.",
+  "redukcja":{"perfect":0.0,"good":0.32,"bad":0.6,"miss":0.91},"perfect_skupienie":1,"trzy_perfect_stan":"slepota"},
+ {"id":"obrona_3","kto":3,"nazwa":"Rój wartowników","koszt":1,"opis":"Pszczoły wylatują naprzeciw. Każdy Perfect lub Good kąsa napastnika za 6 + ćwierć Mocy.",
+  "redukcja":{"perfect":0.0,"good":0.32,"bad":0.6,"miss":0.91},"kontra":6},
+ {"id":"obrona_4","kto":4,"nazwa":"Popielna tarcza","koszt":1,"opis":"Tarcza z żaru. Najsilniejsza redukcja w drużynie, a każdy Perfect lub Good zostawia 6 osłony.",
+  "redukcja":{"perfect":0.0,"good":0.22,"bad":0.48,"miss":0.8},"oslona_za_kontakt":6}
+]

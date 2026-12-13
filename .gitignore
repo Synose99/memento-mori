@@ -1,0 +1,4 @@
+.godot/
+/eksport/
+*.tmp
+__pycache__/

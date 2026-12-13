@@ -1,0 +1,13 @@
+{
+ "cisza":{"nazwa":"Cisza","negatywny":true,"opis":"Następny czar zadaje o 35% mniej obrażeń i nie nakłada stanu."},
+ "sen":{"nazwa":"Sen","negatywny":true,"opis":"Traci najbliższą turę. Potem przez turę chroni go Czujność."},
+ "strach":{"nazwa":"Strach","negatywny":true,"opis":"Traci najbliższą turę. Potem przez turę chroni go Czujność."},
+ "wiezy":{"nazwa":"Więzy","negatywny":true,"obronny":true,"opis":"Wyłącza Unik i zmniejsza pancerz o 12."},
+ "paraliz":{"nazwa":"Paraliż","negatywny":true,"obronny":true,"opis":"Czar obronny jest niedostępny podczas kolejnego ataku."},
+ "przyciagniecie":{"nazwa":"Przyciągnięcie","negatywny":true,"obronny":true,"opis":"Kradnie 2 skupienia i obniża Siłę obrony o 15."},
+ "rozbicie":{"nazwa":"Rozbicie","negatywny":true,"obronny":true,"opis":"Przez rundę traci 20 pancerza i hartu."},
+ "slepota":{"nazwa":"Ślepota","negatywny":true,"opis":"Następny czar zadaje o 30% mniej obrażeń i nie trafia krytycznie."},
+ "wyrzut":{"nazwa":"Odrzut","negatywny":true,"opis":"Następny czar jest o 25% słabszy."},
+ "impet":{"nazwa":"Impet","negatywny":false,"opis":"Następny czar jest o 20% silniejszy."},
+ "czujnosc":{"nazwa":"Czujność","negatywny":false,"opis":"Chroni przed utratą tury przez Sen i Strach."}
+}
