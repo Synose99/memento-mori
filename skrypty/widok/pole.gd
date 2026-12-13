@@ -134,7 +134,7 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	# Znacznik aktywnej postaci i możliwych celów pod stopami.
 	for j in aktorzy:
-		if not j.zyje():
+		if not j.zyje() and not zaznaczalne.has(j):
 			continue
 		var p := pozycja(j)
 		var r := wysokosc(j) * 0.34
@@ -153,7 +153,7 @@ func jednostka_pod(p: Vector2) -> Jednostka:
 	var najblizszy: Jednostka = null
 	var dystans := INF
 	for j in aktorzy:
-		if not j.zyje():
+		if not j.zyje() and not zaznaczalne.has(j):
 			continue
 		var o := obszar(j)
 		if o.has_point(p):
@@ -210,7 +210,9 @@ class Tabliczka extends Control:
 		queue_redraw()
 	func _process(delta: float) -> void:
 		_hp = lerpf(_hp, jednostka.procent_zycia(), minf(1.0, delta * 6.0))
-		modulate.a = 1.0 if jednostka.zyje() else maxf(0.0, modulate.a - delta * 1.5)
+		# Polegli znikają; pozostają w półcieniu, gdy można ich wskrzesić.
+		var cel_a := 1.0 if jednostka.zyje() else (0.6 if pole.zaznaczalne.has(jednostka) else 0.0)
+		modulate.a = move_toward(modulate.a, cel_a, delta * 1.5)
 		queue_redraw()
 	func _draw() -> void:
 		var f := Styl.czcionka(true)

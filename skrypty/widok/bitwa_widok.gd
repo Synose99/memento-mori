@@ -84,13 +84,14 @@ func _tura() -> void:
 		_zakoncz_walke(w)
 		return
 	var runda := bitwa.runda
+	var przed_tura: Dictionary = dzwieki.migawka(bitwa)
 	var t := bitwa.nastepna_tura()
 	if t.is_empty():
 		_zakoncz_walke(bitwa.wynik())
 		return
 	if bitwa.runda != runda:
 		hud.baner_pokaz("Runda %d" % bitwa.runda, Styl.PERGAMIN, 0.7)
-	dzwieki.tura(t)
+	dzwieki.tura(t, przed_tura)
 	aktywny = t.kto
 	pole.aktywny = aktywny
 	pole.odswiez()
@@ -162,18 +163,36 @@ func _wybierz_przedmiot(indeks: int) -> void:
 		return
 	var wpis: Dictionary = aktywny.przedmioty[indeks].wpis
 	var rodzaj_celu: String = wpis.get("cel", "ja")
-	if rodzaj_celu == "ja":
+	var cele := bitwa.cele_przedmiotu(aktywny, indeks)
+	if cele.is_empty():
+		dzwieki.ui("odmowa")
+		return
+	if rodzaj_celu == "ja" or (cele.size() == 1 and cele[0] == aktywny):
+		var przed: Dictionary = dzwieki.migawka(bitwa)
 		var txt := bitwa.uzyj_przedmiotu(aktywny, indeks)
 		hud.baner_pokaz("%s%s" % [wpis.nazwa, (" · " + txt) if txt != "" else ""], Color("#a0d0f0"), 0.9)
-		dzwieki.sprzet(wpis)
+		dzwieki.uzycie(wpis, przed, aktywny)
+		# Zużycie ostatniego ładunku może przesunąć indeks poprzednio wybranej rzeczy.
+		if przedmiot_do_uzycia >= 0:
+			przedmiot_do_uzycia = -1
+			stan = "wybor_czaru"
+			pole.zaznaczalne = []
+			hud.podpowiedz_ustaw("Tura: %s · wybierz czar 1–5" % aktywny.nazwa())
 		pole.odswiez()
 		hud.pokaz_bohatera(aktywny, true)
 		hud.odswiez()
+		_po_przedmiocie()
 		return
 	przedmiot_do_uzycia = indeks
 	stan = "wybor_celu"
-	pole.zaznaczalne = bitwa.zywi(bitwa.sojusznicy(aktywny)) if rodzaj_celu == "sojusznik" else bitwa.zywi(bitwa.wrogowie(aktywny))
+	pole.zaznaczalne = cele
+	pole.podswietlony = cele[0]
 	hud.podpowiedz_ustaw("%s · wybierz cel · Esc cofa" % wpis.nazwa)
+
+## Przedmiot nie kończy tury, ale może zakończyć walkę (np. Sól gromnicza dobija).
+func _po_przedmiocie() -> void:
+	if bitwa.wynik() != "":
+		_zakoncz_walke(bitwa.wynik())
 
 func _najechano(j: Jednostka) -> void:
 	if stan == "wybor_celu" and j != null and pole.zaznaczalne.has(j):
@@ -182,15 +201,24 @@ func _najechano(j: Jednostka) -> void:
 func _klik_pola(j: Jednostka) -> void:
 	if stan == "wybor_celu" and pole.zaznaczalne.has(j):
 		if przedmiot_do_uzycia >= 0:
+			if bitwa.mozna_uzyc(aktywny, przedmiot_do_uzycia) != "" or not bitwa.cele_przedmiotu(aktywny, przedmiot_do_uzycia).has(j):
+				dzwieki.ui("odmowa")
+				przedmiot_do_uzycia = -1
+				stan = "wybor_czaru"
+				pole.zaznaczalne = []
+				hud.podpowiedz_ustaw("Tura: %s · wybierz czar 1–5" % aktywny.nazwa())
+				return
 			var wpis: Dictionary = aktywny.przedmioty[przedmiot_do_uzycia].wpis
+			var przed: Dictionary = dzwieki.migawka(bitwa)
 			var txt := bitwa.uzyj_przedmiotu(aktywny, przedmiot_do_uzycia, j)
 			hud.baner_pokaz("%s → %s%s" % [wpis.nazwa, j.nazwa(), (" · " + txt) if txt != "" else ""], Color("#a0d0f0"), 0.9)
-			dzwieki.sprzet(wpis)
+			dzwieki.uzycie(wpis, przed, aktywny)
 			przedmiot_do_uzycia = -1
 			stan = "wybor_czaru"
 			pole.zaznaczalne = []
 			pole.odswiez()
 			hud.pokaz_bohatera(aktywny, true)
+			_po_przedmiocie()
 			return
 		pole.zaznaczalne = []
 		akcja = bitwa.start_czaru(aktywny, wybrany_nr, j)

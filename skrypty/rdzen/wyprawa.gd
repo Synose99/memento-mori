@@ -33,6 +33,7 @@ func skala_wrogow() -> float:
 func nowa_walka() -> Bitwa:
 	for j in druzyna:
 		j.stany.clear()
+		j.rany.clear()
 		j.oslona = 0
 		j.odbicie = 0
 		j.odnowienia.clear()
@@ -79,16 +80,42 @@ func nastepny_pokoj() -> bool:
 
 # ------------------------------------------------------------- augmenty
 
-## Trzy propozycje. Rzadkość rośnie z pokojem.
+const PROGI_RZADKOSCI := {"srebrny": 1, "zloty": 3, "pryzmatyczny": 6}
+
+## Rzadkość rundy wyboru, jak w arenie: wszystkie trzy karty są jednej
+## rzadkości. Pokoje 1–2 srebrne, 3–5 srebrne albo złote, od 6 złote
+## albo pryzmatyczne.
+func rzadkosc_rundy() -> String:
+	var r := rng.randf()
+	if pokoj >= PROGI_RZADKOSCI.pryzmatyczny:
+		return "pryzmatyczny" if r < 0.45 else "zloty"
+	if pokoj >= PROGI_RZADKOSCI.zloty:
+		return "zloty" if r < 0.6 else "srebrny"
+	return "srebrny"
+
+func _dostepny(a: Dictionary) -> bool:
+	if a.id in wybrane_augmenty:
+		return false
+	if pokoj < int(PROGI_RZADKOSCI.get(a.get("rzadkosc", "srebrny"), 1)):
+		return false
+	var dla := int(a.get("dla", 0))
+	return dla == 0 or druzyna.any(func(j: Jednostka) -> bool: return j.id == dla)
+
+## Trzy propozycje jednej rzadkości (rzadkosc_rundy). Gdy brakuje kart
+## tej rzadkości, dobiera z pozostałych dostępnych.
 func oferta_augmentow(ile := 3) -> Array:
-	var progi := {"srebrny": 1, "zloty": 3, "pryzmatyczny": 6}
+	var rz := rzadkosc_rundy()
 	var pula := []
+	var zapas := []
 	for a in Katalog.augmenty.values():
-		if a.id in wybrane_augmenty:
+		if not _dostepny(a):
 			continue
-		if pokoj < int(progi.get(a.get("rzadkosc", "srebrny"), 1)):
-			continue
-		pula.append(a)
+		if a.get("rzadkosc", "srebrny") == rz:
+			pula.append(a)
+		else:
+			zapas.append(a)
+	while pula.size() < ile and not zapas.is_empty():
+		pula.append(zapas.pop_at(rng.randi() % zapas.size()))
 	var wynik := []
 	while wynik.size() < ile and not pula.is_empty():
 		var i := rng.randi() % pula.size()

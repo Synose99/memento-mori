@@ -45,7 +45,15 @@ egzekucja: × (1 + Egzekucja/100) gdy cel < 40% zdrowia
 krytyk:  × (1 + (Siła krytyka − 100%) × (1 − Twardość celu))
 ```
 
-Potem osłona, odbicie, Ciernie, Wampiryzm, Rozprysk na sąsiadów i stan po trzecim kontakcie.
+Znamię na celu dokłada ×1,15 po egzekucji. Po krytyku strona celu dostaje zdarzenie `kontakt_cel` (może zmniejszyć albo przejąć cios). Potem osłona, odbicie, Ciernie, Wampiryzm, Rozprysk na sąsiadów i stan po trzecim kontakcie.
+
+### Rany
+
+Rana to stan z obrażeniami na początku każdej tury celu (`zar`, `jad`, `pokrzywa`, `zaduszny` w `dane/stany.json`, pole `"rana": true`). Omija pancerz i hart. Nakłada ją `Bitwa.nadaj_rane(cel, zrodlo, klucz, ile, tury)`. Wartość trzyma `Jednostka.rany`, a czas stan o tym samym kluczu, więc Nieustępliwość i oczyszczenie zdejmują też ranę. Nowa rana tego samego rodzaju nie sumuje się, zostaje silniejsza. Cel, który padnie od rany, traci turę.
+
+### Stany z augmentów
+
+`Bitwa.sprobuj_stan(kto, cel, klucz, tury)` rzuca na Opór (minus Siła stanów), szanuje Czujność i wykluczanie Więzów z Paraliżem, a po sukcesie emituje `stan_nalozony`. Używa jej zwykłe nakładanie stanu czaru i augmenty, które rozlewają stan na sąsiadów.
 
 ## Obrona
 
@@ -99,18 +107,68 @@ Efekt dopisuje złoto do `bitwa.lup` (Sakwa skarbnika, Pióro Raroga). `Wyprawa.
 
 ## Augmenty (styl LoL Arena)
 
-Plik `dane/augmenty.json`. Wybór 1 z 3 po pokojach 1, 3, 5, 7 i 9 (`Wyprawa.AUGMENT_PO`).
+Plik `dane/augmenty.json`, 40 augmentów: po 6 dla każdego bohatera (przerabiają jego czary) i 16 ogólnych (szyk, rytm QTE, stany, przetrwanie). Wybór 1 z 3 po pokojach 1, 3, 5, 7 i 9 (`Wyprawa.AUGMENT_PO`). Jak w arenie wszystkie trzy karty jednej rundy mają tę samą rzadkość (`Wyprawa.rzadkosc_rundy()`): pokoje 1–2 srebrne, 3–5 srebrne albo złote, od 6 złote albo pryzmatyczne. Wybrany augment nie wraca, a augmenty bohatera spoza drużyny się nie pojawiają.
 
 | Pole | Znaczenie |
 |---|---|
 | `id`, `nazwa`, `opis` | opis karty |
 | `rzadkosc` | `srebrny` (od pokoju 1), `zloty` (od 3), `pryzmatyczny` (od 6) |
 | `dla` | id bohatera albo 0 (dowolny, gracz wybiera komu) |
-| `czary` | lista id czarów, które augment zmienia (do opisu i podświetlenia) |
+| `czary` | lista id czarów, które augment zmienia. Pusta: wszystkie czary bohatera `dla` (albo właściciela, gdy `dla` = 0) |
 | `staty` | stałe premie |
-| `skrypt` | zachowanie, zwykle reakcja na `czar_przed` i `kontakt_po` |
+| `skrypt` | zachowanie w `skrypty/efekty/augmenty/`, dziedziczy po `augment.gd` |
+| `parametry` | liczby zachowania (udziały, progi, obrażenia ran) do strojenia bez zmiany kodu |
 | `wariant` | jak augment zmienia wygląd czaru, patrz niżej |
-| `ikona` | jak w przedmiotach |
+| `ikona` | jak w przedmiotach. Do czasu własnych ikon: pola atlasów `dary`, `atrybuty` i atlasów bohaterów (0–4 czary, 5 czar obronny) |
+
+Wspólna baza `skrypty/efekty/augmenty/augment.gd` sprawdza, czy czar podlega augmentowi (`dotyczy`, `moj_czar`), dokłada wariant wyglądu w `czar_przed` i daje pomocnicze funkcje. Podklasy nadpisują `zdarzenie(z, ctx)`, a `pokazuje_wariant(ctx)`, gdy wygląd zmienia się tylko czasem (np. przy pełnym ładunku). Kilka skryptów jest ogólnych i sterowanych parametrami: `drugi_cel`, `rana`, `oslona_sojusznikom`, `leczenie_sojusznikom`, `rozlanie_stanu`, `rozprysk_czaru`.
+
+Zasada jak przy statystykach: **każdy augment musi poprawiać wynik walki**. `testy/test_augmenty.gd` rozgrywa scenariusz każdego augmentu bez niego i z nim (to samo ziarno) i oblewa, gdy wynik nie jest lepszy. Nowy augment wymaga wpisu w JSON, zachowania i scenariusza w `_miara()`.
+
+### Lista augmentów
+
+| Augment | Rzadkość | Dla | Działanie |
+|---|---|---|---|
+| Rozsiew paproci | srebrny | Szeptucha | Paproć pod językiem sieje zarodniki na sąsiadów celu w szyku: 45% obrażeń każdego kontaktu. Jeśli cel zamilknie, sąsiedzi też próbują oprzeć się Ciszy. |
+| Szew dla sąsiada | srebrny | Szeptucha | Żywe szwy zszywają też sąsiadów Szeptuchy w szyku: każdy dostaje 60% jej leczenia z tego czaru. |
+| Makowe pole | zloty | Szeptucha | Gdy Nocny wysiew uśpi cel, maki wschodzą też pod sąsiadami celu w szyku: każdy z nich zasypia, jeśli nie oprze się Snowi. |
+| Parząca pokrzywa | zloty | Szeptucha | Węzeł zielarki zostawia Oparzenie pokrzywą na 2 tury: na początku każdej tury celu 6 + 30% Mocy obrażeń, z pominięciem pancerza i hartu. |
+| Rosa dla wszystkich | zloty | Szeptucha | Odwrócona rosa osłania też sąsiadów Szeptuchy w szyku: 60% jej osłony, także z odbiciem ciosów. |
+| Zielnik pełni | pryzmatyczny | Szeptucha | Każdy Perfect w czarach Szeptuchy daje kroplę rosy. Przy 8 kroplach następny czar jest o 50% silniejszy i leczy całą drużynę o 12 + Moc leczenia. |
+| Kruki do pary | srebrny | Guślarz | Krucza dziesięcina wypuszcza drugiego kruka na najsłabszego innego wroga: 50% obrażeń każdego kontaktu. |
+| Latarnia z kości | srebrny | Guślarz | Gość w latarni dopala duszę: cel poniżej 15% zdrowia po czarze ginie. Zabicie tym czarem oddaje 3 skupienia. |
+| Kondukt widm | zloty | Guślarz | Pusty kondukt prowadzi widma przed całą drużyną: każdy sojusznik dostaje 40% osłony Guślarza. |
+| Cień za cień | zloty | Guślarz | Zastaw cienia na celu, który ma już Więzy, zamienia je w Paraliż (bez czaru obronnego) i zadaje o 30% więcej. |
+| Ostatnie słowo | zloty | Guślarz | Ostatni dźwięk zadaje o 20% więcej za każdy negatywny stan na celu, najwyżej za 4. |
+| Zaduszny ogień | pryzmatyczny | Guślarz | Każdy czar Guślarza, który trafi, zapala Zaduszny ogień na 2 tury: 5 + 25% Mocy obrażeń na początku tury celu. Gdy cel padnie, płomień przeskakuje na innego wroga. |
+| Znak wywiadowczyń | srebrny | Bartnik | Taniec wywiadowczyń zostawia na celu Znamię: do końca jego następnej akcji cała drużyna zadaje mu o 15% więcej. |
+| Wosk na dwoje | srebrny | Bartnik | Zasklep pokrywa woskiem też sąsiadów Bartnika w szyku: 60% jego osłony. |
+| Lepki rój | zloty | Bartnik | Gdy przytrzymanie w Miodzie spadziowym ma ocenę Perfect, a cel zostanie spętany, miód klei też sąsiadów celu w szyku (Więzy na 2 tury, wg Oporu). |
+| Dym nad łąką | zloty | Bartnik | Dymnica okadza wszystkich wrogów w zwarciu: pozostali na polach 2–3 dostają 50% obrażeń i próbują oprzeć się Strachowi. |
+| Dług z procentem | zloty | Bartnik | Bursztynowy dług zadaje o 1% więcej za każdy 1% brakującego zdrowia Bartnika, najwyżej o 60%. |
+| Królowa roju | pryzmatyczny | Bartnik | Każdy Perfect w Roju wartowników zbiera pszczołę (najwyżej 6). Następny czar Bartnika wypuszcza je: każda kąsa losowego wroga za 5 + 15% Mocy. |
+| Rozżarzone pęknięcie | srebrny | Strażniczka | Pęknięcie pieca sypie żarem na sąsiadów celu w szyku: 35% obrażeń każdego kontaktu. |
+| Naczynia na cudzy żar | srebrny | Strażniczka | Puste naczynia wypijają osłonę celu (najwyżej 40) przed pierwszym kontaktem i przelewają ją na Strażniczkę. |
+| Przeprawa przez ogień | zloty | Strażniczka | Popielna przeprawa zostawia Żar na 2 tury: 7 + 30% Mocy obrażeń na początku tury celu, z pominięciem pancerza. |
+| Ognisko domowe | zloty | Strażniczka | Skóra salamandry grzeje też sąsiadów Strażniczki w szyku: każdy dostaje 60% jej leczenia z tego czaru. |
+| Opiekunka pieca | zloty | Strażniczka | Gdy wróg trafia sojusznika na polu dystansowym, Strażniczka przejmuje 35% ciosu na siebie (po swoim pancerzu). |
+| Serce pieca | pryzmatyczny | Strażniczka | Osłona, którą Strażniczka traci od ciosów, ładuje piec (najwyżej 80). Czar przy ładunku od 20 uwalnia żar: tyle dodatkowych obrażeń celu, z pominięciem pancerza. |
+| Pierwsza kropla | srebrny | ogólny | Gdy pierwsze stuknięcie rzutu ma ocenę Perfect, pierwszy kontakt czaru trafia krytycznie. |
+| Długi oddech | srebrny | ogólny | Przytrzymanie z oceną Perfect daje po czarze osłonę 10 + 25% Mocy. |
+| Ramię w ramię | srebrny | ogólny | Czary są o 8% silniejsze za każdego żywego sąsiada w szyku. |
+| Skok przez ognisko | srebrny | ogólny | Szybkość +4. Gdy w rundzie działasz przed wszystkimi wrogami, dostajesz Impet: czar o 20% silniejszy. |
+| Kora brzozy | srebrny | ogólny | Kontakt, który zabierze co najmniej 10% zdrowia, okrywa korą: osłona 10 + 5% Zdrowia (raz na atak). |
+| Stypa | srebrny | ogólny | Zabicie wroga oddaje 3 skupienia i skraca odnowienia wszystkich czarów o turę. |
+| Grad po gradzie | zloty | ogólny | Każdy poziom Serii (kolejne czyste rzuty) dokłada 10% obrażeń kontaktu na sąsiadów celu w szyku. |
+| Woda pamięta twarz | zloty | ogólny | Trzy Perfect w obronie zwracają napastnikowi 10 + 30% Mocy obrażeń. |
+| Echo kurhanu | zloty | ogólny | Co trzeci czar wraca echem: cel dostaje jeszcze 40% obrażeń tego czaru. |
+| Czoło szyku | zloty | ogólny | Na polu zwarcia: o 12% mniej otrzymanych obrażeń i Groza +20. Na polu dystansowym: czary o 12% silniejsze. |
+| Nadmiar ziela | zloty | ogólny | Twoje leczenie ponad pełne zdrowie celu zamienia się w osłonę (60% nadwyżki). |
+| Babie lato | zloty | ogólny | Stany z twoich czarów trwają turę dłużej. Siła stanów +15. |
+| Dwie dusze | pryzmatyczny | ogólny | Każdy twój czar uderza też losowego innego wroga: 40% obrażeń każdego kontaktu. |
+| Kołowrotek | pryzmatyczny | ogólny | Czysty rzut (cztery Perfect) zeruje odnowienie czaru i zwraca połowę jego kosztu. |
+| Odczynianie uroku | pryzmatyczny | ogólny | Raz na rundę negatywny stan nałożony na ciebie wraca do tego, kto go nałożył. |
+| Żywa woda | pryzmatyczny | ogólny | Raz na walkę zamiast paść wracasz z 30% zdrowia i zrzucasz negatywne stany. |
 
 ### Wariant wyglądu czaru
 
@@ -122,12 +180,15 @@ W zdarzeniu `czar_przed` augment może wypełnić `ctx.wariant`. Teatr czyta:
 | `skala` | 0.5–2.0, siła rozbłysków i rozmach efektów |
 | `echo` | `true`: druga, opóźniona warstwa efektu |
 | `nazwa` | podpis nad czarem w zbliżeniu |
+| `augmenty` | id augmentów, które zmieniły ten rzut (dla teatru i dziennika) |
 
-Gdy Animator spelli dostarczy osobne warianty animacji, teatr wybierze je po kluczu `animacja` (`res://` do pliku efektu).
+W JSON `pigment` to kolor `#rrggbb`, baza zamienia go na `Color`. Przy kilku augmentach na jednym czarze ostatni pigment wygrywa, skala bierze największą, echo się sumuje, nazwy łączą się kropką. Gdy Animator spelli dostarczy osobne warianty animacji, teatr wybierze je po kluczu `animacja` (`res://` do pliku efektu; wpis w `wariant.animacja` augmentu jest brany, gdy plik istnieje). Zlecenie: `docs/zlecenia/animator-spelli-augmenty.md`.
 
 ## Zdarzenia
 
-Lista w `skrypty/rdzen/efekt.gd`. Efekt dostaje zdarzenia swojej postaci: `czar_przed`, `kontakt_przed`, `kontakt_po`, `czar_po` trafiają do rzucającego, a `trafiony`, `obrona_po`, `smierc` do celu. `leczenie` i `zabicie` trafiają do sprawcy, `przedmiot` do nosiciela użytego przedmiotu. `walka_koniec` trafia do wszystkich. `walka_start`, `runda_start`, `tura_start` trafiają do wszystkich.
+Lista w `skrypty/rdzen/efekt.gd`. Efekt dostaje zdarzenia swojej postaci: `czar_przed`, `kontakt_przed`, `kontakt_po`, `czar_po`, `zabicie` trafiają do rzucającego, a `trafiony`, `obrona_po`, `smierc` do celu. `leczenie` trafia do sprawcy, `przedmiot` do nosiciela użytego przedmiotu. `kontakt_cel` trafia do każdego żywego sojusznika celu (także do celu), `stan_nalozony` do napastnika i do celu. `walka_start`, `runda_start`, `tura_start` i `walka_koniec` trafiają do wszystkich.
+
+W `czar_przed` augment może zmienić: `mnoznik` (siła czaru), `stan` (inny stan zamiast stanu czaru), `stan_tury` (dłuższy stan), `dodatkowe_cele` (`{cel, udzial}`) i `wariant`.
 
 Przykład augmentu, który dodaje drugi cel czarom Guślarza:
 

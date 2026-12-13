@@ -46,6 +46,7 @@ class Glos:
 	var cel := 1.0
 	var zmiana := 0.0
 	var gasnie := false
+	var za := 0.0
 
 	func przejdz(do_poziomu: float, sekundy: float) -> void:
 		cel = do_poziomu
@@ -64,6 +65,7 @@ var _ostatnie := {}
 var _los := RandomNumberGenerator.new()
 var _pauza := false
 var _czas := 0.0
+var _odstep := 0.0
 var _ostatnia_karta := -1.0
 var _scena := ""
 var _pokoj := 1
@@ -247,7 +249,9 @@ func _graj(id: String, grupa := FX, sila := 1.0, strona := 0.0, tempo := 1.0,
 	if tor != "":
 		_tory[tor] = g
 	_glosy.append(g)
-	g.player.play(maxf(0.0, od))
+	g.za = _odstep
+	if g.za <= 0.0:
+		g.player.play(maxf(0.0, od))
 	return g
 
 func _process(delta: float) -> void:
@@ -273,6 +277,15 @@ func _process(delta: float) -> void:
 	for i in range(_glosy.size()-1, -1, -1):
 		var g := _glosy[i]
 		if g.player.stream_paused:
+			continue
+		if g.za > 0.0:
+			if g.gasnie:
+				_oddaj(i)
+				continue
+			g.za -= delta
+			if g.za > 0.0:
+				continue
+			g.player.play()
 			continue
 		g.poziom = move_toward(g.poziom, g.cel, g.zmiana * delta)
 		if (g.gasnie and g.poziom <= 0.0) or not g.player.playing:
@@ -362,7 +375,7 @@ func scena(nazwa: String, pokoj := 1, skaza := 0) -> void:
 		elif nazwa in ["wybor", "boss", "zwyciestwo", "kleska", "powrot"]:
 			motyw = nazwa
 		if motyw != "":
-			_graj(motyw, MUZYKA, 1.0, 0.0, 1.0, "przejscie", "tlo")
+			_graj(motyw, MUZYKA, 1.0, 0.0, 1.0, "przejscie", "tlo", 1.55 if motyw == "zwyciestwo" else 0.0)
 	_scena = nazwa
 	_pokoj = pokoj
 	_skaza = skaza
@@ -397,23 +410,156 @@ func _przedmiot(dane: Variant, klucze: Dictionary, rodzaj: String) -> void:
 		return
 	_graj("%s_%d" % [rodzaj,id], FX, 1.0, 0.0, 1.0, "nagroda", "ui")
 
+# Dźwięki przyjęcia i użycia przedmiotu mają osobne punkty wejścia.
+# Ten sam identyfikator (np. żywa woda) może być rzeczą i augmentem.
+func _kod(dane: Variant) -> String:
+	if dane is Dictionary:
+		var wpis: Dictionary = dane.get("wpis", dane)
+		return str(wpis.get("id", ""))
+	return str(dane)
+
 func sprzet(dane: Variant) -> void:
-	_przedmiot(dane, SPRZET, "sprzet")
+	var id := "rzecz_" + _kod(dane)
+	if BANK.ZASOBY.has(id):
+		_graj(id, FX, 1.0, 0.0, 1.0, "nagroda", "ui")
+	else:
+		_przedmiot(dane, SPRZET, "sprzet")
 
 func dar(dane: Variant) -> void:
-	_przedmiot(dane, DARY, "dar")
+	var id := "dar_szlaku_" + _kod(dane)
+	if BANK.ZASOBY.has(id):
+		_graj(id, FX, 1.0, 0.0, 1.0, "nagroda", "ui")
+	else:
+		_przedmiot(dane, DARY, "dar")
+
+func _ma(j: Jednostka, id: String) -> bool:
+	for dar_postaci: Efekt in j.augmenty:
+		if dar_postaci.dane.get("id","") == id:
+			return true
+	return false
+
+func _slad(j: Jednostka, id: String, wymaga := true) -> void:
+	if wymaga and not _ma(j, id):
+		return
+	var klucz := "slad_" + id
+	var znacznik := "%d:%s" % [j.get_instance_id(), klucz]
+	if _stany.has(znacznik) or not BANK.ZASOBY.has(klucz):
+		return
+	_stany[znacznik] = true
+	# Kilka darów może wrócić razem. Nie sumuj ich pełną siłą.
+	var ile := 0
+	for g in _glosy:
+		if g.id.begins_with("slad_") and not g.gasnie:
+			ile += 1
+	_graj(klucz, FX, 0.94 / (1.0 + 0.58 * ile), _strona(j), 1.0, "", "pole")
+
+func migawka(bitwa: Bitwa) -> Dictionary:
+	var obraz := {}
+	for j: Jednostka in bitwa.wszyscy():
+		var rany: Variant = j.get("rany")
+		obraz[j] = {
+			"hp": j.hp, "oslona": j.oslona, "sk": j.sk,
+			"rany": j.przyjete, "stany": j.stany.duplicate(),
+			"obrazenia_ciagle": rany.keys() if rany is Dictionary else [], "leczenie": j.wyleczone,
+			"seria": j.seria
+		}
+	return obraz
+
+func _poza_czarem(przed: Dictionary, tura_postaci: Jednostka = null) -> void:
+	_stany.clear()
+	var ranni := 0
+	for j: Jednostka in przed:
+		var stan: Dictionary = przed[j]
+		if float(stan.hp) <= 0.0:
+			if j.zyje():
+				_graj("odrodzenie", FX, 1.0, _strona(j), 1.0, "", "wynik")
+			continue
+		var pan := _strona(j)
+		var ubytek := j.przyjete - float(stan.rany)
+		if ubytek > 0.0:
+			ranni += 1
+			if j == tura_postaci:
+				for klucz in stan.obrazenia_ciagle:
+					if stan.stany.has(klucz):
+						_graj("rana_" + str(klucz), FX, 0.83, pan, 1.0, "", "pole")
+						break
+			if not j.zyje():
+				_graj("%d_smierc" % j.id, FX, 1.0 if ranni == 1 else 0.57, pan, 1.0, "", "wynik")
+				continue
+			# Na początku tury najpierw goi się ciało, dopiero potem wraca rana.
+			var regeneracja := maxf(0.0, j.wyleczone - float(stan.leczenie)) if j == tura_postaci else 0.0
+			if ubytek >= float(stan.hp) + regeneracja:
+				_graj("odrodzenie", FX, 0.92, pan, 1.0, "", "pole")
+				_slad(j, "zywa_woda")
+			elif ranni <= 2:
+				_graj(_wariant("%d_bol" % j.id, 3), FX, 0.67 if ranni == 1 else 0.41, pan, 1.0, "", "pole")
+		if j.oslona < float(stan.oslona):
+			_graj("oslona" if j.oslona > 0.0 else "rozpad", FX, 0.69, pan, 1.0, "tarcza", "pole")
+		if tura_postaci != null:
+			if j == tura_postaci and j.stany.has("impet") and not stan.stany.has("impet"):
+				_slad(j, "skok_przez_ognisko")
+			if j.sk > float(stan.sk) and j == tura_postaci:
+				_graj("skupienie", FX, 0.36, pan, 1.0, "zwrot", "pole")
+		else:
+			for k in stan.stany:
+				if not j.stany.has(k) and Katalog.stan(str(k)).get("negatywny", false):
+					_graj("oczyszczenie", FX, 0.85, pan, 1.0, "oczyszczenie", "pole")
+					break
+		if j.hp > float(stan.hp) or (j.wyleczone > float(stan.leczenie) and j == tura_postaci):
+			_graj("leczenie", FX, 0.55 if j == tura_postaci else 0.85, pan, 1.0, "uzdrowienie", "pole")
+		_zmiany_stanow(j, stan, tura_postaci == null)
+	_stany.clear()
+
+func uzycie(wpis: Dictionary, przed: Dictionary, kto: Jednostka) -> void:
+	var klucz := "uzycie_" + _kod(wpis)
+	if BANK.ZASOBY.has(klucz):
+		_graj(klucz, FX, 1.0, _strona(kto), 1.0, "uzycie", "pole")
+	else:
+		sprzet(wpis)
+	# Skutek następuje po ruchu dłoni. Przechwytujemy obecny wynik bez ponownego
+	# odczytu stanu gry za ułamek sekundy. Kolejny gest nie czeka na odtwarzacz.
+	_odstep = 0.176 if wpis.get("typ", "") == "zuzywalny" else 0.136
+	_poza_czarem(przed)
+	_odstep = 0.0
+
+func _przy_kontakcie(kto: Jednostka, cel: Jednostka, w: Dictionary, stan: String) -> void:
+	if int(w.i) == 0 and w.kryt and _rytm.atak and _rytm.oceny[0] == "perfect":
+		_slad(kto, "pierwsza_kropla")
+	if float(w.get("rozprysk", 0.0)) > 0 and int(_przed[kto].seria) > 0:
+		_slad(kto, "grad_po_gradzie")
+	if float(w.obrazenia) > 0.0:
+		if cel.slot >= 2:
+			_slad(cel, "czolo_szyku")
+		if cel.oslona > float(_przed[cel].oslona) and float(w.obrazenia) >= 0.1 * cel.stat("zycie"):
+			_slad(cel, "kora_brzozy")
+	if kto.hp >= kto.stat("zycie") and kto.oslona > float(_przed[kto].oslona) + float(w.oslona) and (stan == "odnowa" or (stan == "ssanie" and float(w.obrazenia) > 0.0)):
+		_slad(kto, "nadmiar_ziela")
+	if int(w.i) == 2 and _akcja.stany.has(Katalog.stan(stan).nazwa):
+		if cel.stany.has(stan) and int(_akcja.get("stan_tury",0)) > 0:
+			_slad(kto, "babie_lato")
+		elif not cel.stany.has(stan):
+			_slad(cel, "odczynianie_uroku")
+	for j: Jednostka in _przed:
+		var bylo: Dictionary = _przed[j]
+		if j != cel and j.strona == cel.strona and cel.slot < 2 and (j.przyjete > float(bylo.rany) or j.oslona < float(bylo.oslona)):
+			_slad(j, "opiekunka_pieca")
+		if j.strona != kto.strona and float(bylo.hp) > 0.0 and not j.zyje():
+			_slad(kto, "stypa")
 
 func _strona(j: Jednostka) -> float:
 	return (-1.0 if j.bohater() else 1.0) * (0.50 if j.slot < 2 else 0.31)
 
-func tura(wpis: Dictionary) -> void:
+func tura(wpis: Dictionary, przed := {}) -> void:
 	if wpis.is_empty():
 		return
 	var j: Jednostka = wpis.kto
+	_poza_czarem(przed, j)
+	if not j.zyje():
+		return
 	var pan := _strona(j)
 	_graj("tura", FX, 0.86, pan, 1.0, "tura", "pole")
 	if wpis.get("pominieta", false):
-		if j.stany.has("czujnosc"):
+		if przed.is_empty() and j.stany.has("czujnosc"):
 			_graj("stan_czujnosc", FX, 0.75, pan, 1.0, "", "pole")
 		return
 	if j.procent_zycia() < 0.30:
@@ -437,6 +583,8 @@ func start_akcji(akcja: Dictionary, rytm: Rytm, bitwa: Bitwa, tempo := 1.0, loka
 	var cel: Jednostka = akcja.cel
 	for koncowka in ["_ruch","_lot","_1","_2","_3"]:
 		_zasob(_czar + str(koncowka))
+	for kod in akcja.get("wariant", {}).get("augmenty", []):
+		_zasob("slad_" + str(kod))
 	_zasob("echo_%02d" % _pokoj)
 	_zasob("napiecie_%d" % j.id)
 	_zasob("%d_glos" % cel.id)
@@ -497,8 +645,8 @@ func _ocen(i: int, ocena: String) -> void:
 func _dlon(t: float) -> void:
 	var r := _rytm
 	if r.atak:
-		var trzyma := r.trzyma(t)
-		var chwyt := r.wcisniety()
+		var trzyma := r.trzyma(t) and r.auto != "miss"
+		var chwyt := r.wcisniety() and r.auto != "miss"
 		if trzyma and not _trzyma:
 			_przytrzymaj(false)
 		if _trzyma and not trzyma:
@@ -520,7 +668,7 @@ func _dlon(t: float) -> void:
 			_puscil = true
 			_koniec("zacisk", 0.008)
 			_koniec("napiecie", 0.008)
-			if not _wymuszone:
+			if not _wymuszone and r.auto != "miss":
 				_graj(_wariant("pusc"), DLON, 0.94)
 	for i in range(r.oceny.size()):
 		if r.oceny[i] == null or _ocenione.has(i):
@@ -559,6 +707,13 @@ func _klatka(ms: float) -> void:
 		_graj(_wariant("wyrzut"), FX, 0.63+0.29*sila, pan)
 		if _lokalny and _rytm.atak and _rytm.ile_perfect() == 4:
 			_graj(_wariant("pelny"), FX, 0.92)
+		for kod in _akcja.get("wariant", {}).get("augmenty", []):
+			_slad(_akcja.kto, str(kod), false)
+		if _rytm.atak:
+			if _akcja.kto.slot < 2:
+				_slad(_akcja.kto, "czolo_szyku")
+			if _bitwa != null and not _bitwa.sasiedzi(_akcja.kto).is_empty():
+				_slad(_akcja.kto, "ramie_w_ramie")
 		if f < float(t[4]):
 			_graj(_czar+"_lot", FX, 0.63+0.37*sila, 0.0, _tempo, "lot", "akcja", 0.0, (f-start)/48.0)
 	if f >= float(t[4]):
@@ -577,14 +732,7 @@ func _klatka(ms: float) -> void:
 # Rzeczywiste skutki. Przyjęte obrażenia są sumowane przez Bitwa.zran również
 # u sąsiadów i rzucającego. To uwzględnia rozprysk, odbicie oraz reakcję cierni.
 func _obraz() -> Dictionary:
-	var obraz := {}
-	var lista: Array = _bitwa.wszyscy() if _bitwa != null else [_akcja.kto, _akcja.cel]
-	for j: Jednostka in lista:
-		obraz[j] = {
-			"hp": j.hp, "oslona": j.oslona, "sk": j.sk,
-			"rany": j.przyjete, "stany": j.stany.duplicate()
-		}
-	return obraz
+	return migawka(_bitwa)
 
 func _stan(j: Jednostka, id: String) -> void:
 	var klucz := "%d:%s" % [j.get_instance_id(), id]
@@ -595,11 +743,11 @@ func _stan(j: Jednostka, id: String) -> void:
 		_koniec("gardlo", 0.008)
 	_graj("stan_"+id, FX, 0.86, _strona(j))
 
-func _zmiany_stanow(j: Jednostka, bylo: Dictionary) -> void:
+func _zmiany_stanow(j: Jednostka, bylo: Dictionary, skupienie := true) -> void:
 	for id in j.stany:
 		if int(j.stany[id]) > int(bylo.stany.get(id, 0)):
 			_stan(j, str(id))
-	if j.sk > float(bylo.sk):
+	if skupienie and j.sk > float(bylo.sk):
 		_graj("skupienie", FX, 0.69, _strona(j), 1.0, "zwrot")
 	if j.oslona > float(bylo.oslona):
 		_graj("oslona", FX, 0.56, _strona(j), 1.0, "przyrost")
@@ -622,6 +770,7 @@ func _reakcja(j: Jednostka, bylo: Dictionary, nr: int, stan: String) -> void:
 	if rany >= float(bylo.hp):
 		# Wartość zero zarejestrowano po drodze, a aktor pozostał żywy.
 		_graj("odrodzenie", FX, waga, pan)
+		_slad(j, "zywa_woda")
 		return
 	if cel and stan == "cisza":
 		if nr == 1 and not j.stany.has("cisza"):
@@ -643,7 +792,7 @@ func kontakt(akcja: Dictionary, wynik: Dictionary) -> void:
 	if float(_przed[cel].hp) <= 0.0 or float(_przed[kto].hp) <= 0.0:
 		return
 	var pan := _strona(cel)
-	var st: String = akcja.czar.stan
+	var st: String = str(akcja.get("stan", akcja.czar.stan))
 	var unik: bool = wynik.uwaga == "Unik"
 	var blok: bool = wynik.uwaga == "Obrona"
 	var czesciowy: bool = not blok and not unik and akcja.tryb == "obrona"
@@ -673,13 +822,14 @@ func kontakt(akcja: Dictionary, wynik: Dictionary) -> void:
 	if float(wynik.leczenie) > 0.0:
 		var leczony := cel if not akcja.atak and akcja.obrona.has("perfect_leczy") and blok else kto
 		_graj("leczenie", FX, 0.84, _strona(leczony))
-	if st in ["mur","odbicie","odnowa","ssanie"] and not kto.stany.has("cisza"):
+	if st in ["odnowa","ssanie"] or (st in ["mur","odbicie"] and not kto.stany.has("cisza")):
 		if (st == "ssanie" and float(wynik.leczenie) > 0.0 and rana) or (st != "ssanie" and float(wynik.oslona) > 0.0):
 			_stan(kto, st)
 	if i == 2 and akcja.stany.has("Odparto stan"):
 		_graj("oparcie", FX, 0.78, pan)
 	if i == 2 and cel.stany.has(st) and akcja.stany.has(Katalog.stan(st).nazwa):
 		_stan(cel, st)
+	_przy_kontakcie(kto, cel, wynik, st)
 	for j: Jednostka in _przed:
 		_reakcja(j, _przed[j], i, st)
 	_przed = _obraz()
@@ -697,8 +847,27 @@ func kontakt(akcja: Dictionary, wynik: Dictionary) -> void:
 func koniec_akcji(akcja: Dictionary) -> void:
 	if _rytm == null or not is_same(akcja, _akcja):
 		return
+	var kto: Jednostka = akcja.kto
+	var cel: Jednostka = akcja.cel
+	if _rytm.atak:
+		if _rytm.oceny[1] == "perfect" and kto.oslona > float(_przed[kto].oslona):
+			_slad(kto, "dlugi_oddech")
+		if _rytm.ile_perfect() == 4 and kto.odnowienia.get(akcja.nr, 0) == 0:
+			_slad(kto, "kolowrotek")
+	elif _rytm.ile_perfect() == 3 and kto.przyjete > float(_przed[kto].rany):
+		_slad(cel, "woda_pamieta_twarz")
+	var wybrzmialo_leczenie := false
 	for j: Jednostka in _przed:
-		if j.zyje():
+		if float(_przed[j].hp) <= 0.0:
+			if j.zyje():
+				_graj("odrodzenie", FX, 1.0, _strona(j), 1.0, "", "wynik")
+			continue
+		if not wybrzmialo_leczenie and j.hp > float(_przed[j].hp) and j.przyjete <= float(_przed[j].rany):
+			_graj("leczenie", FX, 0.75, _strona(j), 1.0, "uzdrowienie", "wynik")
+			wybrzmialo_leczenie = true
+		if j.przyjete > float(_przed[j].rany):
+			_reakcja(j, _przed[j], 3, "")
+		elif j.zyje():
 			_zmiany_stanow(j, _przed[j])
 	if _rytm.atak and _rytm.oceny[3] == "perfect" and not akcja.stany.has("Zwrot skupienia") and _akcja.kto.sk > float(_przed[_akcja.kto].sk):
 		for dar_postaci: Efekt in _akcja.kto.augmenty:

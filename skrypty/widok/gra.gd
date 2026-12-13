@@ -295,7 +295,7 @@ func wybor_augmentu(zloto: int) -> void:
 				sklep(0))
 			przyciski.add_child(b)
 	if autopilot:
-		await get_tree().create_timer(1.0).timeout
+		await get_tree().create_timer(3.2).timeout
 		var a0: Dictionary = oferta[0]
 		var cel0: Jednostka = wyprawa.druzyna[0]
 		for j in wyprawa.druzyna:
@@ -406,7 +406,7 @@ func sklep(zloto: int) -> void:
 	var karta := _przycisk(k, "Karta postaci", func() -> void: _karta_sklep(j), 220)
 	karta.position = Vector2(40, 826)
 	if autopilot:
-		await get_tree().create_timer(0.8).timeout
+		await get_tree().create_timer(3.2).timeout
 		for wpis in wyprawa.oferta_sklepu():
 			if wyprawa.moze_kupic(wpis, j) == "":
 				if wyprawa.kup(wpis, j):

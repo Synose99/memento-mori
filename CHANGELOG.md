@@ -4,6 +4,10 @@ Format: najnowsza wersja na górze. Każde wydanie ma paczkę w zakładce Releas
 
 ## [Niewydane]
 
+## [0.2.0] — 2026-12-13
+
+Augmenty i pełny katalog przedmiotów.
+
 ### Dodano
 - Pełny katalog 57 przedmiotów w stylu LoL: 17 składników, 19 przedmiotów złożonych z bierną zdolnością, 7 aktywnych, 7 zużywalnych i 7 mitycznych. Spis w `docs/PRZEDMIOTY.md`.
 - Przedmioty aktywne i zużywalne mają cel: siebie, sojusznika albo wroga (np. Lipowa tarcza osłania sojusznika, Garść popiołu oślepia wroga, Żywa woda wskrzesza poległego).
@@ -12,9 +16,19 @@ Format: najnowsza wersja na górze. Każde wydanie ma paczkę w zakładce Releas
 - Zdarzenie `przedmiot` po użyciu przedmiotu (Torba zielarki leczy i oddaje skupienie).
 - Test `testy/test_przedmioty.gd`: każdy przedmiot ma mierzalny wpływ, ścieżki składania i ceny się zgadzają, aktywne liczą odnowienie, a zużywalne ładunki.
 - Generator `narzedzia/przedmioty.py`: opis w sklepie powstaje ze statystyk, więc zawsze zgadza się z danymi.
+- 40 augmentów w stylu areny LoL (14 srebrnych, 18 złotych, 8 pryzmatycznych): po 6 dla każdego bohatera, które przerabiają jego czary (drugi cel, rany, rozlanie stanu na sąsiadów w szyku, zamiana stanu, leczenie i osłona sąsiadów, ładunki z Perfect), oraz 16 ogólnych wokół szyku, rytmu QTE i stanów.
+- Wariant wyglądu czaru z augmentu: pigment, skala, echo, podpis i lista augmentów w zbliżeniu.
+- Rany (Żar, Jad, Oparzenie pokrzywą, Zaduszny ogień): obrażenia na początku tury celu, z pominięciem pancerza.
+- Stan Znamię: cel otrzymuje o 15% więcej obrażeń do końca swojej następnej akcji.
+- Zdarzenia `kontakt_cel` (strona celu może zmniejszyć albo przejąć cios) i `stan_nalozony`; w `czar_przed` można zamienić stan czaru i wydłużyć go.
+- Test `test_augmenty.gd`: każdy augment musi poprawić wynik swojego scenariusza.
+- Zlecenia dla Codexa: warianty animacji czarów i ikony augmentów (`docs/zlecenia/`).
+- Przedmioty z celem w walce: wybór sojusznika lub wroga na polu, wskrzeszanie poległych (polegli zostają w półcieniu), zakończenie walki przedmiotem.
 
 ### Zmieniono
 - Dawne 9 przykładowych przedmiotów zastąpił katalog. Pierścień z bursztynu kosztuje 85 złota (był 120).
+- Oferta augmentów jak w arenie: trzy karty jednej rzadkości, zależnej od pokoju. Augmenty bohatera spoza drużyny się nie pojawiają.
+- Szerszy szyk na polu bitwy i większe postacie; zamiary potworów nie zachodzą na siebie.
 
 ## [0.1.0] — 2026-12-13
 
