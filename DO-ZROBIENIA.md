@@ -15,9 +15,9 @@ Lista otwartych prac. Po zrobieniu przenieś wpis do CHANGELOG.md.
 - [ ] Potwory z aktywną obroną (wymaga animacji obrony potworów).
 - [ ] Więcej rodzajów potworów niż obecna czwórka i bossowie w pokojach 5 i 10.
 - [ ] Wersja III animacji postaci (żywsze rytuały) po jej ukończeniu w pracowni: `narzedzia/synchronizuj.py`.
-- [ ] Muzyka i dźwięki interfejsu wg czatu „Dźwięk”.
 - [ ] Zapis wyprawy w trakcie.
 
 ## Znane problemy
+- Augmentów jeszcze brak w puli (gałąź `augmenty` w toku), więc po pokojach z augmentem od razu otwiera się kram.
 - Czar obronny używa animacji bloku z pracowni, z kolorem postaci. Właściwe animacje są do zrobienia.
 - Ruch aktorów w widoku z oddali liczony jest co drugą klatkę, by utrzymać płynność przy ośmiu postaciach.

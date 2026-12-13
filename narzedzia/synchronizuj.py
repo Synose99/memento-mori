@@ -4,7 +4,7 @@
   bitwa/scena-src  -> teatr/   (aktorzy F01, 80 klipów ruchu, 40 efektów czarów, shadery)
   bitwa/tla        -> zasoby/tla/      (10 pokoi Szlaku T/155)
   bitwa/obrazy     -> zasoby/ikony/    (atlasy ikon interfejsu VII)
-  bitwa/audio      -> zasoby/dzwiek/czary/ (ścieżki 40 czarów)
+  dzwiek/produkcja/godot/paczka -> zasoby/audio/ i skrypty/audio/ (bank F01 i kontroler)
 
 Ścieżki res:// w skryptach teatru dostają przedrostek res://teatr/.
 Uruchom z katalogu memento-mori:  python -B -X utf8 narzedzia/synchronizuj.py
@@ -19,7 +19,8 @@ ZRODLA = [
                                    "odruch/*.bin", "obrazy/*.png", "plotno/*.png", "dane/*.json"]),
     ("bitwa/tla", "zasoby/tla", ["*.webp"]),
     ("bitwa/obrazy", "zasoby/ikony", ["*.webp"]),
-    ("bitwa/audio", "zasoby/dzwiek/czary", ["*.mp3", "*.ogg", "*.wav"]),
+    ("dzwiek/produkcja/godot/paczka/zasoby/audio", "zasoby/audio", ["*.ogg", "*.wav"]),
+    ("dzwiek/produkcja/godot/paczka/skrypty/audio", "skrypty/audio", ["bank.gd", "obrzed_audio.gd"]),
 ]
 POMIN = {"scena.gd"}  # most JavaScript zastępuje rezyser.gd w grze
 

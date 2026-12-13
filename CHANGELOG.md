@@ -17,4 +17,9 @@ Pierwsza wersja gry jako osobny projekt Godota.
 - Wyprawa przez 10 pokoi Szlaku popiołu, złoto, sklep, przedmioty pasywne, aktywne i zużywalne.
 - System zdarzeń dla przedmiotów i augmentów (docs/PROJEKT.md).
 - Widok pola bitwy z oddali i zbliżenie na rzucającego oraz cel podczas czaru.
-- Aktorzy F01 II, 40 malarskich czarów T/155 i ścieżki dźwiękowe z pracowni.
+- Aktorzy F01 II i 40 malarskich czarów T/155 z pracowni.
+- Oprawa dźwiękowa F01 z czatu „Dźwięk”: muzyka pokoi, otoczenie, głosy postaci, dźwięki gestów QTE, mikser w ustawieniach.
+- Ekrany: menu, „Jak grać”, ustawienia, nagroda z wyborem augmentu, kram handlarza (kupno, sprzedaż, składniki), koniec wyprawy.
+- Karta postaci (Tab) z wszystkimi statystykami i opisem działania każdej.
+- Sterowanie: 1–5 czar, klik albo ←/→ i Enter cel, Q czar obronny, E unik, Z–N przedmioty, L dziennik, Esc cofnij, F2 autopilot.
+- Paczka Windows budowana skryptem `narzedzia/wydaj.ps1` i publikowana w Releases.

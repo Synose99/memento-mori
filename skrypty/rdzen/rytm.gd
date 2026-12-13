@@ -160,6 +160,20 @@ func klatka(t: float) -> float:
 		return float(t_czaru[3]) + (t - _puszczenie) / KLATKA_MS
 	return minf(t / KLATKA_MS, float(t_czaru[3]) - 0.01)
 
+## Gdy gracz nie puści Spacji długo po terminie, czar rusza dalej z oceną Miss.
+func wymus_puszczenie(t: float) -> void:
+	if not atak or _puszczenie >= 0.0:
+		return
+	for i in range(kroki.size()):
+		if oceny[i] == null:
+			_ocen(i, "miss", t, "late")
+	_wcisniety = false
+	_puszczenie = t
+
+## Czy ocena kroku i jest już ostateczna w chwili t.
+func rozstrzygniety(i: int, t: float) -> bool:
+	return oceny[i] != null or t >= czasy[i] + okno_good + 40.0
+
 func czeka_na_puszczenie(t: float) -> bool:
 	return atak and _puszczenie < 0.0 and t >= czasy[3]
 

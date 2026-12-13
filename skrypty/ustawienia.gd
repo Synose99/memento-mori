@@ -2,6 +2,7 @@ extends Node
 ## Ustawienia gracza zapisywane w user://ustawienia.cfg.
 const PLIK := "user://ustawienia.cfg"
 var glosnosc := 0.8
+var miks := {"muzyka": 0.76, "otoczenie": 0.85, "efekty": 0.92, "qte": 1.0, "lagodna_gora": false}
 var pelny_ekran := false
 var jakosc_lekka := false
 var szybkosc_wrogow := 1.0
@@ -11,6 +12,8 @@ func _ready() -> void:
 	var c := ConfigFile.new()
 	if c.load(PLIK) == OK:
 		glosnosc = c.get_value("dzwiek", "glosnosc", glosnosc)
+		for klucz: String in miks:
+			miks[klucz] = c.get_value("dzwiek", klucz, miks[klucz])
 		pelny_ekran = c.get_value("obraz", "pelny_ekran", pelny_ekran)
 		jakosc_lekka = c.get_value("obraz", "jakosc_lekka", jakosc_lekka)
 		pomoc_rytmu = c.get_value("gra", "pomoc_rytmu", pomoc_rytmu)
@@ -24,6 +27,8 @@ func zastosuj() -> void:
 func zapisz() -> void:
 	var c := ConfigFile.new()
 	c.set_value("dzwiek", "glosnosc", glosnosc)
+	for klucz: String in miks:
+		c.set_value("dzwiek", klucz, miks[klucz])
 	c.set_value("obraz", "pelny_ekran", pelny_ekran)
 	c.set_value("obraz", "jakosc_lekka", jakosc_lekka)
 	c.set_value("gra", "pomoc_rytmu", pomoc_rytmu)
