@@ -9,6 +9,7 @@ var id: int
 var dane: Dictionary
 var strona: String   ## "bohater" | "potwor"
 var rola: String     ## "dystans" | "zwarcie"
+var straznik := false
 var slot := 0
 var baza: Dictionary = {}
 var hp := 1.0
@@ -41,7 +42,16 @@ func _init(id_postaci: int, skala := 1.0) -> void:
 	sk = stat("skupienie")
 
 func nazwa() -> String:
+	if straznik:
+		return "Pan brodu" if id == 6 else "Ćma zaćmienia"
 	return dane.nazwa
+
+func regula() -> String:
+	if not straznik:
+		return ""
+	if id == 6:
+		return "Co rundę obaj wrogowie z przodu zyskują po 12 osłony. Trzy Perfect w obronie przed Panem brodu kruszą po 12 osłony u obu."
+	return "Co rundę Ćma odbiera każdemu bohaterowi 1 skupienia. Cztery Perfect w czarze wymierzonym w Ćmę przywracają każdemu 1 skupienia."
 
 func bohater() -> bool:
 	return strona == "bohater"

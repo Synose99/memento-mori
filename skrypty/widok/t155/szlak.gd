@@ -22,7 +22,7 @@ func ustaw(w: Wyprawa, tytul: String, nagroda: int, porazka := false) -> void:
 	for i in range(Wyprawa.POKOJE):
 		var punt := U.pole(self, Rect2(800+(i-4.5)*ROZSTAW-20, 88, 40, 41))
 		punt.mouse_filter = Control.MOUSE_FILTER_STOP
-		punt.tooltip_text = "%s  ·  %s" % [NUMERY[i], Wyprawa.NAZWY_POKOI[i]]
+		punt.tooltip_text = "%s  ·  %s%s" % [NUMERY[i], Wyprawa.NAZWY_POKOI[i], "  ·  Strażnik" if i+1 in Wyprawa.STRAZNICY else ""]
 
 func _draw() -> void:
 	Styl.naroznik(self, Vector2(22,22),1,1)
@@ -45,3 +45,5 @@ func _draw() -> void:
 			draw_set_transform(p+Vector2(0,27),PI/4)
 			draw_rect(Rect2(-3,-3,6,6),kolor)
 			draw_set_transform(Vector2.ZERO)
+		if i+1 in Wyprawa.STRAZNICY:
+			draw_polyline(PackedVector2Array([p+Vector2(-8,-23),p+Vector2(-6,-17),p+Vector2(6,-17),p+Vector2(8,-23),p+Vector2(3,-20),p+Vector2(0,-26),p+Vector2(-3,-20),p+Vector2(-8,-23)]),Styl.ZAR,1.4,true)

@@ -8,6 +8,8 @@ const Szkola = preload("res://skrypty/widok/t155/szkola.gd")
 const Dary = preload("res://skrypty/widok/t155/dary.gd")
 const Kram = preload("res://skrypty/widok/t155/kram.gd")
 const Szlak = preload("res://skrypty/widok/t155/szlak.gd")
+const Krag = preload("res://skrypty/siec/krag.gd")
+const Ognisko = preload("res://skrypty/siec/ognisko.gd")
 const Zapis = preload("res://skrypty/rdzen/zapis.gd")
 const BitwaWidok = preload("res://skrypty/widok/bitwa_widok.gd")
 const U = preload("res://skrypty/widok/oprawa.gd")
@@ -32,6 +34,11 @@ var _link := ""
 var _f2 := false
 var _profil := false
 var _blad_zapisu := false
+var krag := Krag.new()
+var _oferta: Array
+var _kupiec: Kram
+var _dary: Dary
+var _wszyscy: Label
 var autopilot := false
 var _zrzuty := ""
 var _start_pokoj := 1
@@ -42,6 +49,12 @@ func _ready() -> void:
 	Katalog.wczytaj()
 	add_child(warstwa)
 	add_child(dzwieki)
+	krag.name = "Krag"
+	add_child(krag)
+	krag.rozpoczecie.connect(_wspolna)
+	krag.przerwano.connect(_utrata)
+	krag.odblokowano.connect(_odblokuj)
+	krag.rozkaz.connect(_zdalnie)
 	okna.layer = 30
 	add_child(okna)
 	get_tree().auto_accept_quit = false
@@ -85,6 +98,9 @@ func _zrzut() -> void:
 
 func _wyczysc(nazwa: String) -> void:
 	strona = nazwa
+	_kupiec = null
+	_dary = null
+	_wszyscy = null
 	if ekran != null:
 		if ekran.stan != "koniec":
 			ekran.przerwij()
@@ -121,6 +137,8 @@ func menu() -> void:
 	if w_probie():
 		_wroc_z_proby()
 		return
+	if krag.polaczony or strona == "ognisko":
+		krag.zamknij()
 	_wyczysc("menu")
 	if _powrot_do_menu:
 		dzwieki.scena("powrot", wyprawa.pokoj)
@@ -215,7 +233,7 @@ func ustawienia() -> void:
 # ------------------------------------------------------------- wyprawa
 
 func _zapisz(etap: String, nagroda := 0) -> void:
-	if _profil and not w_probie():
+	if _profil and not w_probie() and not krag.trwa:
 		_blad_zapisu = not Zapis.zapisz(wyprawa, etap, nagroda)
 		if _blad_zapisu:
 			push_warning("Nie udało się zachować postępu w user://szlak.json")
@@ -261,6 +279,8 @@ func walka(gotowa: Model = null) -> void:
 		gotowa = Proba.kolejna(wyprawa)
 		gotowa.rozpocznij()
 	var b = BitwaWidok.new()
+	if krag.trwa:
+		b.siec = krag
 	b.dzwieki = dzwieki
 	b.autopilot = autopilot
 	ekran = b
@@ -289,14 +309,24 @@ func wybor_augmentu(zloto: int) -> void:
 	dzwieki.scena("augment", wyprawa.pokoj)
 	_wyczysc("augment")
 	var oferta := wyprawa.oferta_augmentow()
+	_oferta = oferta
 	if oferta.is_empty():
 		sklep(0)
 		return
 	_tlo(wyprawa.pokoj, 0.33)
 	var k := Dary.new()
+	_dary = k
 	warstwa.add_child(k)
 	k.ustaw(wyprawa, oferta, zloto, dzwieki)
-	k.wybrano.connect(func(d: Dictionary, j: Jednostka) -> void: _przyjmij(k, d, j))
+	k.wybrano.connect(func(d: Dictionary, j: Jednostka) -> void:
+		if krag.trwa:
+			if not krag.moja_tura():
+				return
+			krag.wyslij("dar", j.id, d.id)
+		_przyjmij(k, d, j))
+	if krag.trwa:
+		_oczekiwanie()
+		krag.punkt("augment", 0, str(oferta.map(func(a: Dictionary) -> String: return a.id)))
 	if autopilot:
 		await k.create_tween().tween_interval(3.2).finished
 		if not is_instance_valid(k) or not k.is_inside_tree():
@@ -329,7 +359,18 @@ func sklep(zloto: int) -> void:
 	k.karta.connect(_karta_sklep)
 	k.zmiana_bohatera.connect(func(i: int) -> void: _sklep_bohater = i)
 	k.transakcja.connect(_zapisz.bind("sklep", 0))
-	k.dalej.connect(_dalej)
+	k.dalej.connect(func() -> void:
+		if krag.trwa:
+			if not krag.moja_tura():
+				return
+			krag.wyslij("dalej", 0)
+		_dalej())
+	if krag.trwa:
+		_kupiec = k
+		k.handel.connect(krag.wyslij)
+		k.daj_sterowanie(false)
+		_oczekiwanie()
+		krag.punkt("sklep", 0, str([wyprawa.pokoj,wyprawa.zloto,wyprawa.wybrane_augmenty]))
 	if autopilot:
 		await k.create_tween().tween_interval(3.2).finished
 		if not is_instance_valid(k) or not k.is_inside_tree() or k.get_parent() != warstwa:
@@ -370,7 +411,7 @@ func karta_druzyny(j: Jednostka, osoby: Array) -> void:
 # ---------------------------------------------------------------- koniec
 
 func koniec_wyprawy(zwyciestwo: bool) -> void:
-	if _profil and not w_probie():
+	if _profil and not w_probie() and not krag.trwa:
 		Zapis.skasuj()
 	_powrot_do_menu = true
 	_wyczysc("koniec")
@@ -395,8 +436,11 @@ func koniec_wyprawy(zwyciestwo: bool) -> void:
 		for ocena in Styl.NAZWY_OCEN:
 			U.tytul(k,Rect2(380+i*210,688,210,43),"%s   %d" % [Styl.NAZWY_OCEN[ocena], l[ocena]],26,Styl.OCENY[ocena])
 			i += 1
-	U.przycisk(k, Rect2(469,780,318,60), "Kolejna próba" if w_probie() else "Nowa wyprawa", otworz_probe if w_probie() else nowa_wyprawa, 22, true)
-	U.przycisk(k, Rect2(815,780,318,60), "Zakończ próbę" if w_probie() else "Menu", menu, 21)
+	if krag.trwa:
+		U.przycisk(k, Rect2(620,780,360,60), "Wróć do menu", menu, 22, true)
+	else:
+		U.przycisk(k, Rect2(469,780,318,60), "Kolejna próba" if w_probie() else "Nowa wyprawa", otworz_probe if w_probie() else nowa_wyprawa, 22, true)
+		U.przycisk(k, Rect2(815,780,318,60), "Zakończ próbę" if w_probie() else "Menu", menu, 21)
 	U.pokaz(k)
 	if autopilot and not w_probie():
 		await k.create_tween().tween_interval(2.0).finished
@@ -428,12 +472,16 @@ func _wznow() -> void:
 	warstwa.process_mode = PROCESS_MODE_INHERIT
 	if ekran:
 		ekran.zatrzymaj(false)
+		ekran.set_process_input(true)
 	else:
 		dzwieki.pauza(false)
 	dzwieki.ui("zamknij")
 
 func pauza() -> void:
 	if okno or _zamykanie:
+		return
+	if krag.trwa:
+		_menu_sieci()
 		return
 	_wstrzymaj()
 	var p := U.panel(okno, Rect2(534, 208, 532, 484))
@@ -470,6 +518,11 @@ func _granica_akcji() -> void:
 
 func otworz_probe() -> void:
 	if okno or _zamykanie:
+		return
+	if krag.trwa:
+		_menu_sieci()
+		return
+	if strona == "ognisko":
 		return
 	# Wyprawa korzysta z jednego odtwarzacza. Przejmujemy go dopiero po
 	# wybrzmieniu rytuału. Już w próbie można zatrzymać dowolną klatkę.
@@ -580,7 +633,7 @@ func _input(e: InputEvent) -> void:
 		otworz_probe()
 	elif e.physical_keycode == KEY_ESCAPE:
 		match strona:
-			"opcje", "pomoc": _zamknij_strone()
+			"opcje", "pomoc", "ognisko": _zamknij_strone()
 			"sklep", "augment": pauza()
 			"koniec": menu()
 			_: return
@@ -598,6 +651,7 @@ func wyjscie() -> void:
 	if _zamykanie:
 		return
 	_zamykanie = true
+	krag.zamknij()
 	if ekran:
 		ekran.przerwij()
 	warstwa.process_mode = PROCESS_MODE_DISABLED
@@ -615,3 +669,89 @@ func _exit_tree() -> void:
 		wyprawa.zamknij()
 	if w_probie() and _parkowanie.wyprawa:
 		_parkowanie.wyprawa.zamknij()
+
+# --------------------------------------------------- wspólny Szlak LAN
+
+func ognisko() -> void:
+	dzwieki.ui("otworz")
+	_wyczysc("ognisko")
+	_tlo(7, .25)
+	var p := Ognisko.new()
+	warstwa.add_child(p)
+	p.ustaw(krag, _zamknij_strone)
+
+func _wspolna(ziarno: int) -> void:
+	_powrot_do_menu = false
+	_sklep_bohater = 0
+	autopilot = false
+	dzwieki.scena("wybor")
+	wyprawa = Wyprawa.new(ziarno)
+	walka()
+
+func _menu_sieci() -> void:
+	if strona == "koniec" or (ekran and ekran.stan in ["przejscie","zblizenie","koniec"]):
+		return
+	if ekran:
+		ekran.set_process_input(false)
+	okno = U.zaslona(okna)
+	okno.theme = Styl.motyw()
+	var p := U.panel(okno,Rect2(457,183,686,534))
+	U.podpis(p,Rect2(24,35,638,40),"Wspólna wyprawa")
+	for i in range(krag.gracze.size()):
+		var kto := krag.gracze[i]
+		var nazwa := "Gospodarz" if i == 0 else "Gracz %d" % (i+1)
+		if kto == krag.moj_id:
+			nazwa += "  ·  Ty"
+		U.napis(p,Rect2(52,99+i*57,215,49),nazwa,21,Styl.SZALWIA if kto == krag.moj_id else Styl.ZLOTO,Styl.czcionka())
+		U.napis(p,Rect2(264,99+i*57,405,49),krag.role(i),19)
+	U.opis(p,Rect2(55,332,576,78),"Gra sieciowa nie zatrzymuje się. Wyjście dowolnego gracza kończy wspólną wyprawę dla wszystkich.",17).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	U.przycisk(p,Rect2(53,437,270,55),"Wróć do gry",_wznow,21,true).grab_focus()
+	U.przycisk(p,Rect2(338,437,295,55),"Opuść wyprawę",_porzuc)
+
+func _utrata(opis: String) -> void:
+	if _zamykanie or strona == "koniec":
+		return
+	_usun_okno()
+	warstwa.process_mode = PROCESS_MODE_INHERIT
+	dzwieki.pauza(false)
+	menu()
+	_wstrzymaj()
+	var p := U.panel(okno, Rect2(484,282,632,336))
+	U.tytul(p, Rect2(20,34,592,60), "Rozłączono", 34)
+	U.opis(p,Rect2(56,112,520,88),opis,19).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	U.przycisk(p,Rect2(186,237,260,59),"Zamknij",_wznow,22,true).grab_focus()
+
+func _oczekiwanie() -> void:
+	_wszyscy = U.napis(warstwa,Rect2(24,835,207,45),"Czekasz na drużynę…",16,Styl.SZALWIA,Styl.sans(true))
+	if _dary:
+		_dary.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_DISABLED
+		_dary.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_DISABLED
+
+func _odblokuj() -> void:
+	if _wszyscy:
+		_wszyscy.text = "Ty decydujesz" if krag.host else "Decyduje gospodarz"
+	if _kupiec:
+		_kupiec.daj_sterowanie(krag.host)
+	if _dary and krag.host:
+		_dary.mouse_behavior_recursive = Control.MOUSE_BEHAVIOR_INHERITED
+		_dary.focus_behavior_recursive = Control.FOCUS_BEHAVIOR_INHERITED
+
+func _zdalnie(typ: String, nr: int, arg: String) -> void:
+	if okno:
+		_wznow()
+	if strona == "walka" and ekran and ekran.powtorz(typ,nr,arg):
+		return
+	if not krag.host:
+		if strona == "augment" and typ == "dar" and nr in range(1,5):
+			for d in _oferta:
+				if d.id == arg and int(d.dla) in [0,nr]:
+					if _dary != null:
+						_przyjmij(_dary,d,wyprawa.druzyna[nr-1])
+						return
+		if strona == "sklep" and _kupiec:
+			if typ == "dalej":
+				_dalej()
+				return
+			if _kupiec.powtorz(typ,nr,arg):
+				return
+	krag._blad.call_deferred("Odebrano decyzję niezgodną z regułami gry.")

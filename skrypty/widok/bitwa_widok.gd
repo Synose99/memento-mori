@@ -14,8 +14,11 @@ const Hud = preload("res://skrypty/widok/t155/hud_t155.gd")
 const Dzwieki = preload("res://skrypty/widok/dzwieki.gd")
 const ModelF01 = preload("res://f01/bitwa_probna.gd")
 const SesjaF01 = preload("res://f01/proba_gry.gd")
+const Krag = preload("res://skrypty/siec/krag.gd")
 
 var bitwa: Bitwa
+var siec: Krag
+var _odbiera := false
 var wyprawa: Wyprawa
 var pole
 var zblizenie
@@ -39,6 +42,7 @@ var _ostatni_cel: Jednostka
 var _pomiar := Label.new()
 var czeka_proba := false
 var trening := 0
+var _wstep: Control
 var _koniec_ms := 0.0
 var _czas := 0.0
 var _kamera := Node2D.new()
@@ -91,12 +95,26 @@ func _okno(panel: Control) -> void:
 func rozpocznij(w: Wyprawa, gotowa: ModelF01 = null) -> void:
 	wyprawa = w
 	bitwa = w.nowa_walka() if gotowa == null else gotowa
-	dzwieki.scena("walka", w.pokoj)
+	var straznik := bitwa.straznik()
+	if straznik and not gotowa:
+		stan = "wstep"
+		zaslona.color.a = 1
+		dzwieki.scena("boss", w.pokoj, 1 if w.pokoj == 10 else 0)
+		_wstep = preload("res://skrypty/widok/t155/straznik.gd").new()
+		nakladki.add_child(_wstep)
+		_wstep.ustaw(straznik,w)
+		await _wstep.dalej
+		_wstep = null
+		stan = "czekaj"
+	dzwieki.scena("walka", w.pokoj, 1 if w.pokoj == 10 else 0)
 	pole.ustaw(bitwa, w.pokoj, nakladka_pola)
 	preload("res://skrypty/szlak_t155/szlak.gd").podlacz(self, pole, zblizenie, w.pokoj)
 	hud.ustaw(bitwa, w)
 	if gotowa == null:
-		tempo = Ustawienia.tempo_rytualow
+		tempo = siec.tempo if siec else Ustawienia.tempo_rytualow
+		if siec:
+			hud.belka.siec = siec
+			siec.odblokowano.connect(_oddaj_ture)
 		var przed: Dictionary = dzwieki.migawka(bitwa)
 		bitwa.rozpocznij()
 		dzwieki.poczatek_walki(przed)
@@ -174,9 +192,12 @@ func _tura() -> void:
 		return
 	if aktywny.bohater():
 		stan = "wybor_czaru"
-		hud.pokaz_bohatera(aktywny, true)
+		hud.pokaz_bohatera(aktywny, siec == null)
 		hud.podpowiedz_ustaw("Wybierz czar  1–5" + ("     ·     Przedmiot  Z–N" if not aktywny.przedmioty.is_empty() else ""))
-		if autopilot:
+		if siec:
+			hud.podpowiedz_ustaw("Czekasz na drużynę…")
+			siec.tura(aktywny, wyprawa, {})
+		elif autopilot:
 			_tura_autopilota()
 		elif trening:
 			_wybierz_czar(trening)
@@ -198,11 +219,70 @@ func _tura() -> void:
 		hud.pokaz_bohatera(z.cel, false)
 		hud.pokaz_obrone(akcja)
 		hud.podpowiedz_ustaw("Wybierz obronę     ·     Q lub E")
-		if autopilot:
+		if siec:
+			hud.podpowiedz_ustaw("Czekasz na drużynę…")
+			siec.tura(z.cel, wyprawa, akcja)
+		elif autopilot:
 			_tura_autopilota()
 
+func _oddaj_ture() -> void:
+	if is_queued_for_deletion() or stan not in ["wybor_czaru","wybor_obrony"]:
+		return
+	var moja := siec.moja_tura()
+	if stan == "wybor_czaru":
+		hud.pokaz_bohatera(aktywny, moja)
+	else:
+		hud.obrona_panel.modulate.a = 1.0 if moja else 0.74
+	var napis := "Wybierz czar 1–5" if stan == "wybor_czaru" else "Wybierz obronę Q lub E"
+	if moja:
+		hud.podpowiedz_ustaw("Twoja tura    ·    " + napis)
+	else:
+		hud.podpowiedz_ustaw("Gracz %d    ·    %s" % [siec.numer_gracza(siec.steruje), "wybiera czar" if stan == "wybor_czaru" else "wybiera obronę"])
+
+func _moge() -> bool:
+	return not siec or _odbiera or siec.moja_tura()
+
+## Zdalna decyzja musi przejść te same reguły co kliknięcie miejscowe.
+## W szczególności indeks rzeczy nie może wskazać slotu po jego zużyciu.
+func powtorz(typ: String, nr: int, cel: String) -> bool:
+	if not siec or siec.moja_tura() or stan not in ["wybor_czaru","wybor_obrony"]:
+		return false
+	var osoba: Jednostka
+	if typ != "obrona" and cel.is_valid_int():
+		for j in bitwa.wszyscy():
+			if j.id == int(cel):
+				osoba = j
+	match typ:
+		"czar":
+			if stan != "wybor_czaru" or nr < 1 or nr > 5 or bitwa.blokada(aktywny,nr) != "" or not osoba in bitwa.cele(aktywny):
+				return false
+		"rzecz":
+			if stan != "wybor_czaru" or bitwa.mozna_uzyc(aktywny,nr) != "" or not osoba in bitwa.cele_przedmiotu(aktywny,nr):
+				return false
+		"obrona":
+			if stan != "wybor_obrony" or not bitwa.dostepne_obrony(akcja.cel).any(func(o: Dictionary) -> bool: return o.obrona.id == cel and o.powod == ""):
+				return false
+		_:
+			return false
+	hud.karta.hide()
+	hud.dziennik.hide()
+	_odbiera = true
+	if typ == "obrona":
+		_wybierz_obrone(cel)
+	else:
+		if typ == "czar":
+			_wybierz_czar(nr)
+		else:
+			_wybierz_przedmiot(nr)
+		if stan == "wybor_celu":
+			_klik_pola(osoba)
+		if stan == "wybor_czaru":
+			_oddaj_ture()
+	_odbiera = false
+	return true
+
 func _wybierz_czar(nr: int) -> void:
-	if stan not in ["wybor_czaru", "wybor_celu"] or aktywny == null:
+	if not _moge() or stan not in ["wybor_czaru", "wybor_celu"] or aktywny == null:
 		return
 	if bitwa.blokada(aktywny, nr) != "":
 		hud.baner_pokaz(bitwa.blokada(aktywny, nr), Color("#e09080"), 0.6)
@@ -222,7 +302,7 @@ func _wybierz_czar(nr: int) -> void:
 	dzwieki.ui("wybor_karty")
 
 func _wybierz_przedmiot(indeks: int) -> void:
-	if stan not in ["wybor_czaru", "wybor_celu"] or aktywny == null:
+	if not _moge() or stan not in ["wybor_czaru", "wybor_celu"] or aktywny == null:
 		return
 	var powod := bitwa.mozna_uzyc(aktywny, indeks)
 	if powod != "":
@@ -236,6 +316,8 @@ func _wybierz_przedmiot(indeks: int) -> void:
 		dzwieki.ui("odmowa")
 		return
 	if rodzaj_celu == "ja" or (cele.size() == 1 and cele[0] == aktywny):
+		if siec and not _odbiera:
+			siec.wyslij("rzecz", indeks, str(aktywny.id))
 		var przed: Dictionary = dzwieki.migawka(bitwa)
 		var txt := bitwa.uzyj_przedmiotu(aktywny, indeks)
 		hud.baner_pokaz("%s%s" % [wpis.nazwa, (" · " + txt) if txt != "" else ""], Color("#a0d0f0"), 0.9)
@@ -278,6 +360,8 @@ func _klik_pola(j: Jednostka) -> void:
 	if hud.karta.visible or hud.dziennik.visible:
 		return
 	if stan == "wybor_celu" and pole.zaznaczalne.has(j):
+		if not _moge():
+			return
 		if przedmiot_do_uzycia >= 0:
 			if bitwa.mozna_uzyc(aktywny, przedmiot_do_uzycia) != "" or not bitwa.cele_przedmiotu(aktywny, przedmiot_do_uzycia).has(j):
 				dzwieki.ui("odmowa")
@@ -287,6 +371,8 @@ func _klik_pola(j: Jednostka) -> void:
 				hud.podpowiedz_ustaw("Tura: %s · wybierz czar 1–5" % aktywny.nazwa())
 				return
 			var wpis: Dictionary = aktywny.przedmioty[przedmiot_do_uzycia].wpis
+			if siec and not _odbiera:
+				siec.wyslij("rzecz", przedmiot_do_uzycia, str(j.id))
 			var przed: Dictionary = dzwieki.migawka(bitwa)
 			var txt := bitwa.uzyj_przedmiotu(aktywny, przedmiot_do_uzycia, j)
 			hud.baner_pokaz("%s → %s%s" % [wpis.nazwa, j.nazwa(), (" · " + txt) if txt != "" else ""], Color("#a0d0f0"), 0.9)
@@ -300,13 +386,15 @@ func _klik_pola(j: Jednostka) -> void:
 			_po_przedmiocie()
 			return
 		pole.zaznaczalne = []
+		if siec and not _odbiera:
+			siec.wyslij("czar", wybrany_nr, str(j.id))
 		akcja = bitwa.start_czaru(aktywny, wybrany_nr, j)
 		_do_zblizenia()
 	elif stan in ["wybor_czaru", "wybor_obrony"] and j != null and Input.is_key_pressed(KEY_SHIFT):
 		hud.pokaz_karte(j)
 
 func _wybierz_obrone(id: String) -> void:
-	if stan != "wybor_obrony":
+	if not _moge() or stan != "wybor_obrony":
 		return
 	var powod := "Niedostępna obrona"
 	for o in bitwa.dostepne_obrony(akcja.cel):
@@ -316,6 +404,8 @@ func _wybierz_obrone(id: String) -> void:
 		dzwieki.ui("odmowa")
 		hud.baner_pokaz(powod, Styl.ZAR, 0.6)
 		return
+	if siec and not _odbiera:
+		siec.wyslij("obrona", 0, id)
 	bitwa.wybierz_obrone(akcja, id)
 	hud.ukryj_obrone()
 	pole.zaznaczalne = []
@@ -352,13 +442,14 @@ func _do_zblizenia() -> void:
 	dzwieki.ui("zmiana")
 	pole.set_process(false)
 	await tw.finished
+	zblizenie.gesty.obserwator = siec != null and not siec.moja_tura()
 	zblizenie.przygotuj(akcja, rytm, wyprawa.pokoj, Ustawienia.jakosc_lekka)
 	pole.visible = false
 	zblizenie.visible = true
 	var tw2 := create_tween()
 	tw2.tween_property(zaslona, "color:a", 0.0, 0.35)
 	await tw2.finished
-	dzwieki.start_akcji(akcja, rytm, bitwa, tempo)
+	dzwieki.start_akcji(akcja, rytm, bitwa, tempo, not zblizenie.gesty.obserwator)
 	_zegar.start(Time.get_ticks_usec(), tempo)
 	_koniec_ms = 0.0
 	stan = "zblizenie"
@@ -390,6 +481,11 @@ func _process(delta: float) -> void:
 	if stan != "zblizenie":
 		return
 	var ms := _ms()
+	if siec:
+		if siec.moja_tura():
+			siec.gest(ms)
+		else:
+			ms = siec.odtworz(rytm, delta)
 	rytm.postep(ms)
 	if akcja.atak and rytm.czeka_na_puszczenie(ms) and ms > rytm.czasy[3] + 2600.0:
 		rytm.wymus_puszczenie(ms)
@@ -417,7 +513,9 @@ func _process(delta: float) -> void:
 	if f >= 288.0 and akcja.widziane >= 3:
 		if _koniec_ms == 0.0:
 			_koniec_ms = ms
-		elif ms - _koniec_ms > 250.0:
+		elif ms - _koniec_ms > 250.0 and (not siec or siec.moja_tura() or siec._koniec):
+			if siec and siec.moja_tura():
+				siec.gest(ms, "", false, true)
 			_z_powrotem()
 
 func _z_powrotem() -> void:
@@ -469,6 +567,10 @@ func _zakoncz_walke(w: String) -> void:
 func _input(e: InputEvent) -> void:
 	if _zamrozony or is_queued_for_deletion():
 		return
+	if _wstep and e is InputEventKey and e.pressed and not e.echo and e.physical_keycode in [KEY_ENTER,KEY_SPACE]:
+		_wstep.koncz()
+		get_viewport().set_input_as_handled()
+		return
 	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_ESCAPE:
 		get_viewport().set_input_as_handled()
 		if hud.karta.visible or hud.dziennik.visible:
@@ -487,9 +589,13 @@ func _input(e: InputEvent) -> void:
 			pauza.emit()
 		return
 	if stan == "zblizenie" and e is InputEventKey and not e.echo:
+		if not _moge():
+			return
 		var k := _klawisz(e as InputEventKey)
 		if k != "":
 			var moment := _ms()
+			if siec:
+				siec.gest(moment, k, e.pressed)
 			rytm.wejscie(k, e.pressed, moment)
 			dzwieki.wejscie(rytm, moment)
 			get_viewport().set_input_as_handled()

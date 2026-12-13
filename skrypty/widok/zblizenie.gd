@@ -62,6 +62,7 @@ func przygotuj(a: Dictionary, r: Rytm, numer_pokoju: int, lekko: bool) -> void:
 		plotno.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	TuszF01.aktor(obraz.lewy)
 	TuszF01.aktor(obraz.prawy)
+	preload("res://skrypty/widok/t155/korona.gd").ustaw(obraz.prawy, cel if a.atak else kto, obraz.WYS[potwor_id-1])
 	for c in liczby.get_children():
 		c.queue_free()
 	znaki.zacznij(a, r)

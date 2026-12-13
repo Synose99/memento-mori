@@ -146,7 +146,7 @@ func odswiez(b: Bitwa, j: Jednostka, wybor: bool, nr: int) -> void:
 		if p is PoleHUD:
 			p.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if p.dostepne else Control.CURSOR_HELP
 			p.queue_redraw()
-	if _wskazane != null and is_visible_in_tree():
+	if _wskazane != null and is_visible_in_tree() and nr == 0:
 		_opis(_wskazane)
 
 func _czar(p: PoleHUD, b: Bitwa, j: Jednostka, c: Dictionary, wybor: bool, wybrany: int) -> void:

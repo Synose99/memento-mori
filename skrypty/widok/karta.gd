@@ -19,7 +19,7 @@ func pokaz(j: Jednostka, lista: Array) -> void:
 	osoby.assign(lista)
 	U.oproznij(self)
 	U.ikona(self, Rect2(1293, 24, 43, 40), "close", "Zamknij · Esc", hide)
-	_podstawa = j.dane.opis
+	_podstawa = j.regula() if j.straznik else j.dane.opis
 	if not j.stany.is_empty():
 		var stany := PackedStringArray()
 		for k in j.stany:

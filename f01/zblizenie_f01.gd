@@ -16,7 +16,7 @@ func przygotuj(a: Dictionary, r: Rytm, numer_pokoju: int, lekko: bool) -> void:
 	gesty.transform = Transform2D.IDENTITY
 	_ostatni_kontakt = -1.0
 	ogranicz_ruch = Ustawienia.ogranicz_ruch
-	znaki.visible = Ustawienia.stale_znaki
+	znaki.visible = Ustawienia.stale_znaki and not gesty.obserwator
 	gesty.visible = not znaki.visible
 	znaki.transform = Transform2D.IDENTITY
 	super.przygotuj(a, r, numer_pokoju, lekko)

@@ -23,7 +23,7 @@ func pozycja(j: Jednostka) -> Vector2:
 	return p if j.bohater() else Vector2(1600.0 - p.x, p.y)
 
 func wysokosc(j: Jednostka) -> float:
-	return ROZMIAR[j.slot] * (1.08 if j.id == 5 else 1.0)
+	return ROZMIAR[j.slot] * (1.08 if j.id == 5 else (1.05 if j.straznik else 1.0))
 
 func ustaw(b: Bitwa, numer_pokoju: int, nakladka: Control) -> void:
 	super.ustaw(b, numer_pokoju, nakladka)
@@ -31,6 +31,7 @@ func ustaw(b: Bitwa, numer_pokoju: int, nakladka: Control) -> void:
 	tlo.position.y = -66
 	tlo.modulate = Color(1.46, 1.46, 1.46, 1.0)
 	for j: Jednostka in tabliczki:
+		preload("res://skrypty/widok/t155/korona.gd").ustaw(aktorzy[j],j,wysokosc(j))
 		var stara: Control = tabliczki[j]
 		stara.hide()
 		stara.queue_free()

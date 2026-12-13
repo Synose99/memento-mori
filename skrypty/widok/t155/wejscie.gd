@@ -83,11 +83,12 @@ func menu(gra: Node, zapis: Dictionary) -> void:
 	else:
 		pierwszy = _pozycja("Nowa wyprawa", y, gra.nowa_wyprawa, true)
 		y += 96
-	_pozycja("Jak grać", y, gra.jak_grac)
-	_pozycja("Ustawienia", y+54, gra.ustawienia)
-	var proba := _pozycja("Pracownia walki", y+108, gra.otworz_probe)
+	_pozycja("Wspólna wyprawa", y, gra.ognisko)
+	_pozycja("Jak grać", y+54, gra.jak_grac)
+	_pozycja("Ustawienia", y+108, gra.ustawienia)
+	var proba := _pozycja("Pracownia walki", y+162, gra.otworz_probe)
 	proba.tooltip_text = "F2   ·   Sprawdź czary, postacie, ekwipunek i pokoje."
-	_pozycja("Wyjście", y+162, gra.wyjscie)
+	_pozycja("Wyjście", y+216, gra.wyjscie)
 	pierwszy.grab_focus()
 	var wersja: String = ProjectSettings.get_setting("application/config/version", "0.3.0")
 	U.napis(self, Rect2(1260, 834, 278, 28), "v" + wersja, 15, Styl.POPIOL, Styl.sans(), HORIZONTAL_ALIGNMENT_RIGHT)

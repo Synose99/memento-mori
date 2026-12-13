@@ -83,6 +83,8 @@ func _nad_jednostka(j: Jednostka) -> void:
 		opis.hide()
 		return
 	var t := "Zdrowie %d / %d   ·   Osłona %d   ·   Szybkość %d" % [ceili(j.hp), roundi(j.stat("zycie")), ceili(j.oslona), roundi(j.stat("szybkosc"))]
+	if j.straznik:
+		t += "\n" + j.regula()
 	var z: Dictionary = bitwa.zamiary.get(j, {})
 	if not j.bohater() and not z.is_empty() and z.get("cel") != null:
 		t += "\nZamiar  ·  %s  →  %s" % [bitwa.czary(j)[int(z.nr) - 1].nazwa, z.cel.nazwa()]
@@ -252,15 +254,15 @@ class Opis extends Control:
 		while nag > 14 and Styl.szerokosc(t, nag) > 418.0:
 			nag -= 1
 		var h := wysokosc()
-		while px > 13 and h > 205.0:
+		while px > 15 and h > 232.0:
 			px -= 1
 			h = wysokosc()
-		size = Vector2(538.0, h)
-		position = Vector2(20.0 if lewa else 1042.0, 15.0)
+		size = Vector2(524.0, h)
+		position = Vector2(12.0 if lewa else 1064.0, 12.0)
 		show()
 		queue_redraw()
 	func wysokosc() -> float:
-		var s := Styl.sans().get_multiline_string_size(opis, HORIZONTAL_ALIGNMENT_LEFT, 496, px)
+		var s := Styl.sans().get_multiline_string_size(opis, HORIZONTAL_ALIGNMENT_LEFT, 482, px)
 		return maxf(92, s.y + 88)
 	func _draw() -> void:
 		draw_style_box(tlo, Rect2(Vector2.ZERO, size))
@@ -269,5 +271,5 @@ class Opis extends Control:
 			Styl.rysuj_obraz(self, Rect2(13, 9, 54, 54), ikona, "kwadrat", "ramy.0")
 			x = 77.0
 		Styl.tekst(self, Vector2(x, 43), tytul, nag, Styl.ZLOTO)
-		draw_line(Vector2(21, 64), Vector2(517, 64), Color(Styl.MOSIADZ, 0.43))
-		draw_multiline_string(Styl.sans(), Vector2(21, 73 + Styl.sans().get_ascent(px)), opis, HORIZONTAL_ALIGNMENT_LEFT, 496, px, -1, Styl.PAPIER)
+		draw_line(Vector2(21, 64), Vector2(503, 64), Color(Styl.MOSIADZ, 0.43))
+		draw_multiline_string(Styl.sans(), Vector2(21, 73 + Styl.sans().get_ascent(px)), opis, HORIZONTAL_ALIGNMENT_LEFT, 482, px, -1, Styl.PAPIER)

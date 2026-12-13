@@ -119,6 +119,35 @@ func rozpocznij() -> void:
 	_emituj("walka_start", {})
 	nowa_runda()
 
+func straznik() -> Jednostka:
+	for j in potwory:
+		if j.straznik and j.zyje():
+			return j
+	return null
+
+## Zasada miejsca działa tylko w obecności jego strażnika. Korzysta z
+## istniejących zasobów, nie wymaga osobnego zegara ani losowania.
+func _przyplyw(kierunek: int) -> void:
+	for j in zywi(potwory):
+		if j.slot >= 2:
+			j.oslona = clampf(j.oslona + kierunek*12, 0, 5000)
+			j.odbicie = minf(j.odbicie, j.oslona)
+
+func _zacmienie(kierunek: int) -> void:
+	for j in zywi(bohaterowie):
+		j.sk = clampf(j.sk + kierunek, 0, j.stat("skupienie"))
+
+func _znak_straznika() -> void:
+	var s := straznik()
+	if s == null:
+		return
+	if s.id == 6:
+		_przyplyw(1)
+		zapisz("Przypływ · front wroga zyskuje po 12 osłony", "stan")
+	else:
+		_zacmienie(-1)
+		zapisz("Zaćmienie · drużyna traci po 1 skupienia", "stan")
+
 func nowa_runda() -> void:
 	runda += 1
 	kolejka.clear()
@@ -141,6 +170,7 @@ func nowa_runda() -> void:
 	for j in zrywy:
 		zapisz(j.nazwa() + " zrywa się przed wszystkich", "tempo")
 	_emituj("runda_start", {"runda": runda})
+	_znak_straznika()
 	zaplanuj_potwory()
 
 func zaplanuj_potwory() -> void:
@@ -564,12 +594,18 @@ func zakoncz(akcja: Dictionary, oceny: Array) -> String:
 			licznik[o] += 1
 	if akcja.atak:
 		var czysty := oceny.size() == 4 and oceny.all(func(o: Variant) -> bool: return o == "perfect")
+		if czysty and cel.straznik and cel.id == 8:
+			_zacmienie(1)
+			akcja.stany.append("Prześwit · +1 skupienia dla drużyny")
 		kto.seria = mini(kto.seria + 1, 5) if czysty else 0
 		if float(czar.koszt) > 0 and rng.randf() * 100.0 < kto.stat("oszczednosc"):
 			kto.sk = minf(kto.stat("skupienie"), kto.sk + float(czar.koszt))
 			akcja.stany.append("Zwrot skupienia")
 	else:
 		var trzy := oceny.size() == 3 and oceny.all(func(o: Variant) -> bool: return o == "perfect")
+		if trzy and kto.straznik and kto.id == 6:
+			_przyplyw(-1)
+			akcja.stany.append("Odpływ · −12 osłony na froncie")
 		var o: Dictionary = akcja.obrona
 		if akcja.tryb == "obrona" and trzy and o.has("trzy_perfect_stan") and kto.zyje():
 			akcja.po_obronie_f01 = o.trzy_perfect_stan

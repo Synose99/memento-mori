@@ -2,6 +2,7 @@ extends Control
 signal pauza
 signal proba
 var tryb_proby := false
+var siec: Node
 ## Warstwa „Straży nad potokiem” na logicznym płótnie 1600 × 900.
 ## Odczytuje stan walki. Wyborami i podpowiedzią zarządza właściciel HUD-u.
 
@@ -160,11 +161,14 @@ func _wejscie(klucz: String) -> void:
 	var obraz: Texture2D
 	match klucz:
 		"pauza":
-			tytul = "Wstrzymaj · Esc"
-			opis = "Zatrzymaj walkę lub wróć do menu."
+			tytul = "Wspólna wyprawa · Esc" if siec else "Wstrzymaj · Esc"
+			opis = "Zobacz przydział bohaterów lub opuść sesję." if siec else "Zatrzymaj walkę lub wróć do menu."
 		"proba":
 			tytul = "Pracownia · F2"
 			opis = "Sprawdzaj ustawienia starć, przedmioty i rytuały na osobnej wyprawie."
+			if siec:
+				tytul = "Twoi bohaterowie"
+				opis = siec.role(siec.numer_gracza(siec.moj_id)-1)
 		"pokoj":
 			tytul = _wyprawa.nazwa_pokoju()
 			opis = "Pokój %d z %d · Szlak popiołu" % [_wyprawa.pokoj, Wyprawa.POKOJE]
@@ -244,7 +248,9 @@ func _draw() -> void:
 		Styl.tekst(self, Vector2(1258, 45), str(_wyprawa.zloto), 21, Styl.ZLOTO if _nad == "zloto" else Styl.PAPIER, HORIZONTAL_ALIGNMENT_LEFT, -1, Styl.sans(true))
 	if tryb_proby:
 		Styl.tekst(self, Vector2(1058, 43), "PRÓBA  F2", 15, Styl.SZALWIA, HORIZONTAL_ALIGNMENT_CENTER, 137, Styl.kapitaliki())
-	Styl.rysuj_przycisk_okragly(self, PROBA, 20, "debug", _nad == "proba" or tryb_proby)
+	elif siec:
+		Styl.tekst(self, Vector2(1032, 43), "GRACZ  %d" % siec.numer_gracza(siec.moj_id), 15, Styl.SZALWIA, HORIZONTAL_ALIGNMENT_CENTER, 152, Styl.kapitaliki())
+	Styl.rysuj_przycisk_okragly(self, PROBA, 20, "help" if siec else "debug", _nad == "proba" or tryb_proby)
 	Styl.rysuj_przycisk_okragly(self, OPCJE, 20, "pause", _nad == "pauza")
 	if _bitwa != null:
 		var tekst := "RUNDA  %d" % _bitwa.runda

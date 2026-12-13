@@ -5,6 +5,7 @@ signal karta(j: Jednostka)
 signal dalej
 signal zmiana_bohatera(indeks: int)
 signal transakcja
+signal handel(typ: String, id: int, argument: String)
 const U = preload("res://skrypty/widok/oprawa.gd")
 const Szlak = preload("res://skrypty/widok/t155/szlak.gd")
 const FILTRY := ["Wszystko", "Bierne", "Aktywne", "Zużywalne"]
@@ -25,6 +26,7 @@ var _zakladki: Control
 var _scroll: ScrollContainer
 var _info: Label
 var _przyciski := {}
+var sterowanie := true
 
 func ustaw(wyprawa: Wyprawa, bohater: int, zloto: int, audio: Node) -> void:
 	w = wyprawa
@@ -196,18 +198,28 @@ func _szczegoly() -> void:
 		napis = powod + "  ·  %d" % cena
 	var akcja := U.przycisk(_prawy, Rect2(27,516,353,57), napis, _transakcja, 20, true)
 	akcja.name = "Transakcja"
-	akcja.disabled = not sprzedaj and not powod.is_empty()
+	akcja.disabled = not sterowanie or (not sprzedaj and not powod.is_empty())
+
+func daj_sterowanie(aktywne: bool) -> void:
+	sterowanie = aktywne
+	$Dalej.disabled = not aktywne
+	_szczegoly()
 
 func _transakcja() -> void:
+	if not sterowanie:
+		return
 	var ok: bool
 	if _sprzedaz >= 0:
 		ok = w.sprzedaj(j,_sprzedaz) > 0
+		if ok:
+			handel.emit("sprzedaj", j.id, str(_sprzedaz))
 		_info.text = "Sprzedano: " + str(wybrany.nazwa)
 		_audio.ui("cofnij" if ok else "odmowa")
 		_sprzedaz = -1
 	else:
 		ok = w.kup(wybrany, j)
 		if ok:
+			handel.emit("kup", j.id, str(wybrany.id))
 			_audio.sprzet(wybrany)
 			_info.text = "%s   ·   Kupiono: %s" % [j.nazwa(), wybrany.nazwa]
 		else:
@@ -216,3 +228,22 @@ func _transakcja() -> void:
 		_info.add_theme_color_override("font_color",Styl.SZALWIA)
 		transakcja.emit()
 		_odswiez()
+
+func powtorz(typ: String, id: int, argument: String) -> bool:
+	if id < 1 or id > 4:
+		return false
+	var kto := w.druzyna[id-1]
+	if typ == "kup":
+		var wpis: Dictionary = Katalog.przedmioty.get(argument, {})
+		if wpis.is_empty() or wpis not in w.oferta_sklepu() or not w.kup(wpis, kto):
+			return false
+		_audio.sprzet(wpis)
+		_info.text = "%s   ·   Kupiono: %s" % [kto.nazwa(), wpis.nazwa]
+	elif typ == "sprzedaj" and argument.is_valid_int() and w.sprzedaj(kto,int(argument)) > 0:
+		_audio.ui("cofnij")
+		_info.text = "%s   ·   Sprzedano przedmiot" % kto.nazwa()
+	else:
+		return false
+	_sprzedaz = -1
+	_odswiez()
+	return true

@@ -3,6 +3,7 @@ extends RefCounted
 ## Jedna wyprawa Szlakiem popiołu: 10 pokoi, złoto, sklep i augmenty.
 
 const POKOJE := 10
+const STRAZNICY := {5: 6, 10: 8}
 const AUGMENT_PO := [1, 3, 5, 7, 9]   ## wybór augmentu po wygranej w tych pokojach
 const NAZWY_POKOI := ["Skraj podmokłego boru",
 	"Brzezina przysiąg",
@@ -52,6 +53,10 @@ func nowa_walka() -> Bitwa:
 	var wrogowie: Array = []
 	for id in [5, 6, 7, 8]:
 		var p := Jednostka.new(id, skala_wrogow())
+		if STRAZNICY.get(pokoj) == id:
+			p.straznik = true
+			p.baza.zycie = roundf(p.baza.zycie * 1.35)
+			p.hp = p.stat("zycie")
 		p.baza.pancerz += 2 * (pokoj - 1)
 		p.baza.hart += 2 * (pokoj - 1)
 		p.baza.szybkosc += 0.5 * (pokoj - 1)
