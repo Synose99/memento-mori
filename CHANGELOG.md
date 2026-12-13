@@ -4,6 +4,32 @@ Format: najnowsza wersja na górze. Każde wydanie ma paczkę w zakładce Releas
 
 ## [Niewydane]
 
+## [0.3.0] — 2026-12-13
+
+**Szlak popiołu** można teraz przejść samemu lub w 2–4 osoby w sieci lokalnej.
+
+### Walka i oprawa
+- Nowy ekran 4 na 4. Kolejka portretów pokazuje, kto działa następny. Nad potworami widać czary i cele. Wachlarz pięciu kart pokazuje koszt, skrót, odnowienie i wpływ darów.
+- Dziesięć malowanych miejsc z ruchomą pogodą, refleksami światła i cieniami. Osiem postaci z tuszowym konturem i rytuałami na szkieletach 96-kościowych w pełnej jakości.
+- Zbliżenia z pracą kamery, odrębnymi efektami 40 czarów, 25 wariantami darów i czterema obronami klasowymi. Do wyboru znaki w ruchu albo nieruchome pieczęcie. Tempo rytuałów od ×0,5 do ×2.
+- Bank 596 nagrań Ogg. Gesty, chwyt, wyrzut, trzy trafienia, pauza i reakcje na wynik korzystają ze wspólnego zegara.
+- W V pokoju Pan brodu osłania pierwszy szereg. W X Ćma zaćmienia odbiera skupienie. Odpowiednia seria Perfect przełamuje ich przewagę.
+
+### Wyprawa
+- „Wspólna wyprawa”: gospodarz zakłada pokój, pozostali wpisują jego IPv4 (LAN, UDP 24680). Gra przydziela bohaterów. Gesty wykonuje właściciel rzucającego lub broniącego się bohatera. Gospodarz zarządza kramem i darami.
+- Zapis solo na początku walki, przy wyborze daru i w kramie. „Kontynuuj” przywraca również ładunki rzeczy i darów. Próby oraz sesje LAN nie zmieniają tego zapisu.
+- Kram z wyszukiwaniem i porównaniem ceny po uwzględnieniu składników. Osobne malowane ikony 57 przedmiotów i 40 augmentów. Karta z podglądem ośmiu postaci, 38 statystyk i opisami efektów.
+- „Jak grać”: pięć rytuałów Strażniczki rozpisanych na 35 póz oraz trening na prawdziwym polu walki.
+
+### Pracownia walki · F2
+- Wybierz pokój, postać, turę, czar wroga i cel. Zmieniaj życie, skupienie, osłonę, statystyki, stany, rany, ekwipunek i dary.
+- Osobne opcje automatycznej oceny gestów i wyboru akcji, tempo ×0,25–×2, nieśmiertelność obu stron, darmowe czary, pomijanie odnowień i pomiary QTE.
+- Przejścia do nagród, kramu, zwycięstwa i porażki. „Zakończ próbę” przywraca wstrzymaną wyprawę.
+
+### Poprawki
+- Więzy przy braku skupienia nie blokują już rozgrywki. Ślepota po trzech idealnych obronach Guślarza trwa do kolejnego rzutu napastnika. Mur wzmacnia następny czar.
+- Poprawiono utrzymanie celu klawiaturą, synchronizację reakcji i naliczanie darów przy ręcznym wyborze podczas autopilota.
+
 ## [0.2.0] — 2026-12-13
 
 Augmenty i pełny katalog przedmiotów.

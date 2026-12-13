@@ -1,5 +1,15 @@
 extends "res://testy/przypadek.gd"
 
+func test_mur_wzmacnia_dokladnie_nastepny_czar() -> void:
+	var b := walka(44)
+	var g := jednostka(b, 2)
+	var l := jednostka(b, 5)
+	var bazowa: float = b.podglad(g,b.czary(g)[0]).total
+	b.rozegraj_auto(g,2,l)
+	var pierwszy := b.rozegraj_auto(g,1,l)
+	sprawdz(is_equal_approx(pierwszy.podglad.total,bazowa*1.2), "Impet z Muru")
+	sprawdz(is_equal_approx(b.podglad(g,b.czary(g)[0]).total,bazowa), "wygaśnięcie Impetu")
+
 func test_cala_walka_konczy_sie_wynikiem() -> void:
 	var b := walka(3)
 	b.rozpocznij()

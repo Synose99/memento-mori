@@ -57,7 +57,7 @@ Rana to stan z obrażeniami na początku każdej tury celu (`zar`, `jad`, `pokrz
 
 ## Obrona
 
-Blok zastąpił czar obronny każdego bohatera (`dane/obrona.json`). Kosztuje 1 skupienia. Paraliż go wyłącza, a Więzy wyłączają Unik.
+Blok zastąpił czar obronny każdego bohatera (`dane/obrona.json`). Kosztuje 1 skupienia. Paraliż go wyłącza, a Więzy wyłączają Unik. Gdy Więzy i brak skupienia zablokowałyby obie opcje, pozostaje awaryjny Unik.
 
 | Bohater | Czar obronny | Premia |
 |---|---|---|
@@ -182,7 +182,19 @@ W zdarzeniu `czar_przed` augment może wypełnić `ctx.wariant`. Teatr czyta:
 | `nazwa` | podpis nad czarem w zbliżeniu |
 | `augmenty` | id augmentów, które zmieniły ten rzut (dla teatru i dziennika) |
 
-W JSON `pigment` to kolor `#rrggbb`, baza zamienia go na `Color`. Przy kilku augmentach na jednym czarze ostatni pigment wygrywa, skala bierze największą, echo się sumuje, nazwy łączą się kropką. Gdy Animator spelli dostarczy osobne warianty animacji, teatr wybierze je po kluczu `animacja` (`res://` do pliku efektu; wpis w `wariant.animacja` augmentu jest brany, gdy plik istnieje). Zlecenie: `docs/zlecenia/animator-spelli-augmenty.md`.
+W JSON `pigment` to kolor `#rrggbb`, baza zamienia go na `Color`. Przy kilku augmentach na jednym czarze ostatni pigment wygrywa, skala bierze największą, echo się sumuje, nazwy łączą się kropką. `teatr/warianty.gd` i `teatr/szyk.gd` przekazują rzeczywiste cele, wyniki oporów i sygnały do programów w `teatr/efekty`. Trzy warianty potrzebują wyniku już przy trzecim kontakcie. `po_kontaktach` i `podsumowanie` współdzielą `akcja.wynik_f01`, dlatego `Bitwa.zakoncz()` wykonuje się dokładnie raz.
+
+## Strażnicy
+
+W `Wyprawa.STRAZNICY` pokój V odpowiada Wodnikowi, X Zmorze. Strażnik ma 35% więcej zdrowia i pozostaje częścią czwórki. W kolejnych rundach jego reguła obowiązuje tylko dopóki żyje. Pan brodu daje 12 osłony obu jednostkom z przodu, trzy Perfect w obronie przed nim odejmują po 12. Ćma zaćmienia zabiera każdemu 1 skupienia, a cztery Perfect w rzucie przeciw niej oddają po 1.
+
+## Zapis i próba
+
+`skrypty/rdzen/zapis.gd` zapisuje dane JSON przed losowaniem kolejki lub oferty oraz po transakcji. Stan RNG jest ciągiem znaków, aby zachować wszystkie 64 bity. Rekonstrukcja używa identyfikatorów z `Katalog`, bez odtwarzania obiektów i skryptów z pliku. `f01/proba_gry.gd` tworzy odrębne jednostki i efekty, z własnym generatorem losowym. W trakcie rytuału solo przejście do prób czeka do rozliczenia kontaktów. W próbie edytor wstrzymuje również zbliżenie.
+
+## Kooperacja
+
+`skrypty/siec/krag.gd` obsługuje ENet, UDP 24680. Kolejność dołączenia wyznacza przydział czterech bohaterów. Przed każdą decyzją gracze uzgadniają numer kroku i skrót stanu z RNG. Gospodarz przekazuje decyzje właściciela tury. Ten sam model sprawdza koszty, zasięg i dostępność. Zamiast wyniku QTE w sieci wędrują znaczniki czasu oraz wejścia. Obserwatorzy odtwarzają je z krótkim buforem, bez sygnałów dla dłoni. Gospodarz obsługuje wspólne zakupy i dary. Opuszczenie sesji przez gracza kończy połączenie.
 
 ## Zdarzenia
 

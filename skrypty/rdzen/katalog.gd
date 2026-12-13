@@ -10,6 +10,13 @@ static var stany: Dictionary = {}
 static var przedmioty: Dictionary = {}
 static var augmenty: Dictionary = {}
 static var _gotowe := false
+## Skutki własnego czaru mają opis, ale nie są stanami do nadania w F2.
+const WLASNE := {
+	"ssanie": {"nazwa":"Wyssanie", "opis":"Odzyskujesz 55% odebranego zdrowia oraz premię do leczenia."},
+	"odnowa": {"nazwa":"Odnowa", "opis":"Każdy kontakt przywraca część zdrowia i dokłada osłonę."},
+	"odbicie": {"nazwa":"Odbicie", "opis":"Osłona oddaje napastnikowi połowę pochłoniętych obrażeń."},
+	"mur": {"nazwa":"Mur", "opis":"Po rzuceniu osłony kolejny czar jest o 20% silniejszy."},
+}
 
 static func _json(sciezka: String) -> Variant:
 	if not FileAccess.file_exists(sciezka):
@@ -72,7 +79,7 @@ static func obrona_postaci(kto: int) -> Dictionary:
 
 static func stan(klucz: String) -> Dictionary:
 	wczytaj()
-	return stany.get(klucz, {"nazwa": klucz, "negatywny": false, "opis": ""})
+	return stany.get(klucz, WLASNE.get(klucz, {"nazwa": klucz, "negatywny": false, "opis": ""}))
 
 ## Tworzy obiekt zachowania dla wpisu przedmiotu lub augmentu.
 static func utworz_efekt(wpis: Dictionary, zrodlo: String) -> Efekt:

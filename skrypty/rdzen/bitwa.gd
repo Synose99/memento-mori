@@ -612,9 +612,8 @@ func zakoncz(akcja: Dictionary, oceny: Array) -> String:
 			akcja.stany.append(Katalog.stan(o.trzy_perfect_stan).nazwa + " napastnika")
 		_emituj("obrona_po", {"akcja": akcja, "kto": kto, "cel": cel, "oceny": oceny, "odparte": akcja.odparte}, cel)
 	kto.odnowienia[akcja.nr] = int(czar.odnowienie)
-	for k in ["cisza", "slepota", "wyrzut", "impet"]:
-		if kto.stany.has(k):
-			kto.stany.erase(k)
+	# Zwykłe stany trwają jedną turę. Mur nadaje Impet o długości 2,
+	# aby po rozliczeniu bieżącej akcji pozostał na następny czar.
 	_starzej(kto, false)
 	_starzej(cel, true)
 	# Nowy stan obowiązuje od następnej akcji, po wygaśnięciu poprzedniego.
